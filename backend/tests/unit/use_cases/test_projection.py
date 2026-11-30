@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -6,7 +6,8 @@ from src.snowball.domain.enums import ReturnStatus
 from src.snowball.domain.exceptions import PriceHistoryNotFound, PriceHistoryUnavailable
 from src.snowball.domain.proxy_table import ProxyEntry
 from src.snowball.domain.projection import Holding, Substitution
-from src.snowball.use_cases.projection import CalculatePortfolioReturnUseCase
+from src.snowball.use_cases.projection import CalculatePortfolioReturnUseCase, utc_now
+from src.snowball.domain.ports import PriceFetchRecord
 from tests.price_fixtures import FakeProvider, FakeRepo, months
 
 NOW = datetime(2026, 11, 30, 12, 0)
@@ -179,7 +180,8 @@ def test_hedged_proxy_ignores_exchange_rate():
 
 def test_missing_proxy_falls_back_to_own_history():
     table = {"360750": ProxyEntry("360750", "TIGER 미국S&P500", "SPY", True, "t")}
-    uc, _ = make({"360750": months("2025-09", 14, 1.01), "SPY": PriceHistoryNotFound()}, proxy_table=table)
+    uc, _ = make({"360750": months("2025-09", 14, 1.01), "SPY": PriceHistoryNotFound(),
+                  "USD/KRW": months("2023-09", 38, 1.0)}, proxy_table=table)
     r = uc.execute([Holding("360750", 100)])
     assert r.status == ReturnStatus.OK and r.substitutions == () and r.period_start == "2025-10"
 
@@ -243,3 +245,87 @@ def test_new_not_found_purges_expired_not_found_records_of_other_codes():
     uc.execute([Holding("999999", 100)])
     assert repo.get_fetch("OLD") is None
     assert repo.get_fetch("YOUNG") is not None and repo.get_fetch("999999") is not None
+
+
+TABLE = {"360750": ProxyEntry("360750", "TIGER 미국S&P500", "SPY", True, "t")}
+STALE = datetime(2026, 10, 31, 23, 0)  # last month: needs a refresh
+
+
+def stored_repo(*codes, at=STALE):
+    repo = FakeRepo()
+    for code in codes:
+        repo.replace(code, months("2025-09", 14, 1.01), at)
+    return repo
+
+
+def test_all_needed_codes_are_requested_in_one_batch():
+    uc, provider = make({"360750": months("2025-09", 14, 1.01), "SPY": months("2023-09", 38, 1.0),
+                         "QQQ": months("2023-09", 38, 1.0), "USD/KRW": months("2023-09", 38, 1.0),
+                         "069500": months("2025-09", 14, 1.01)}, proxy_table=TABLE)
+    r = uc.execute([Holding("360750", 40), Holding("QQQ", 30), Holding("069500", 20), Holding("SPY", 10)])
+    assert r.status == ReturnStatus.OK
+    assert provider.batches == [["360750", "SPY", "QQQ", "069500", "USD/KRW"]]
+
+
+def test_only_missing_or_stale_codes_are_requested():
+    repo = stored_repo("069500", at=NOW)
+    repo.replace("148070", months("2025-09", 14, 1.0), STALE)
+    uc, provider = make({"148070": months("2025-09", 14, 1.0), "114800": months("2025-09", 14, 1.0)}, repo=repo)
+    uc.execute([Holding("069500", 40), Holding("148070", 30), Holding("114800", 30)])
+    assert provider.batches == [["148070", "114800"]]
+
+
+def test_nothing_is_requested_when_everything_is_fresh():
+    uc, provider = make({}, repo=stored_repo("069500", at=NOW))
+    assert uc.execute([Holding("069500", 100)]).status == ReturnStatus.OK
+    assert provider.batches == []
+
+
+def test_domestic_only_portfolio_does_not_request_exchange_rate():
+    uc, provider = make({"069500": months("2025-09", 14, 1.01)})
+    uc.execute([Holding("069500", 100)])
+    assert provider.batches == [["069500"]]
+
+
+@pytest.mark.parametrize("refresh", [PriceHistoryNotFound(), PriceHistoryUnavailable()])
+def test_stored_prices_are_kept_and_used_when_refresh_fails(refresh):
+    repo = stored_repo("069500")
+    uc, provider = make({"069500": refresh}, repo=repo)
+    r = uc.execute([Holding("069500", 100)])
+    assert provider.calls == ["069500"]
+    assert r.status == ReturnStatus.OK and r.annual_return == pytest.approx(1.01 ** 12 - 1)
+    assert repo.prices["069500"] == months("2025-09", 14, 1.01)
+    assert repo.fetches["069500"] == PriceFetchRecord(STALE, True)
+
+
+def test_stored_exchange_rate_is_kept_when_refresh_fails():
+    repo = stored_repo("USD/KRW")
+    uc, _ = make({"SPY": months("2025-09", 14, 1.0), "USD/KRW": PriceHistoryNotFound()}, repo=repo)
+    r = uc.execute([Holding("SPY", 100)])
+    assert r.status == ReturnStatus.OK and r.annual_return == pytest.approx(1.01 ** 12 - 1)
+    assert repo.fetches["USD/KRW"] == PriceFetchRecord(STALE, True)
+
+
+def test_failure_of_a_stored_code_does_not_discard_codes_that_succeeded():
+    repo = stored_repo("069500")
+    uc, _ = make({"069500": PriceHistoryUnavailable(), "148070": months("2025-09", 14, 1.0)}, repo=repo)
+    r = uc.execute([Holding("069500", 50), Holding("148070", 50)])
+    assert r.status == ReturnStatus.OK
+    assert repo.fetches["148070"] == PriceFetchRecord(NOW, True)
+
+
+def test_failure_of_a_new_code_raises_but_keeps_codes_that_succeeded():
+    repo = FakeRepo()
+    uc, _ = make({"069500": PriceHistoryUnavailable(), "148070": months("2025-09", 14, 1.0)}, repo=repo)
+    with pytest.raises(PriceHistoryUnavailable):
+        uc.execute([Holding("069500", 50), Holding("148070", 50)])
+    assert repo.fetches["148070"] == PriceFetchRecord(NOW, True)
+    assert "069500" not in repo.fetches
+
+
+def test_default_clock_is_naive_utc():
+    uc = CalculatePortfolioReturnUseCase(FakeRepo(), FakeProvider({}))
+    assert uc._now is utc_now
+    now = utc_now()
+    assert now.tzinfo is None
+    assert abs(now - datetime.now(UTC).replace(tzinfo=None)) < timedelta(seconds=5)

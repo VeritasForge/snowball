@@ -80,3 +80,13 @@ def test_purge_not_found_removes_only_old_not_found_records(repo):
     assert repo.get_fetch("OLD") is None
     assert repo.get_fetch("FRESH").found is False
     assert repo.get_fetch("KEPT").found is True and repo.get_prices("KEPT") == {"2026-10": 1.0}
+
+
+@pytest.mark.parametrize("stored", [True, False])
+def test_reads_do_not_leave_a_transaction_open(repo, session, stored):
+    if stored:
+        repo.replace("SPY", {"2026-10": 1.0}, T)
+    assert (repo.get_fetch("SPY") is not None) is stored
+    assert not session.in_transaction()
+    assert repo.get_prices("SPY") == ({"2026-10": 1.0} if stored else {})
+    assert not session.in_transaction()

@@ -344,17 +344,21 @@ class SqlAlchemyMonthlyPriceRepository(MonthlyPriceRepository):
     def __init__(self, session: Session):
         self.session = session
 
+    # Reads end their transaction before returning so the DB connection is not
+    # held while the use case waits on the external price source.
     def get_fetch(self, code: str) -> PriceFetchRecord | None:
         model = self.session.get(PriceHistoryFetchModel, code)
-        if model is None:
-            return None
-        return PriceFetchRecord(fetched_at=model.fetched_at, found=model.found)
+        record = None if model is None else PriceFetchRecord(fetched_at=model.fetched_at, found=model.found)
+        self.session.rollback()
+        return record
 
     def get_prices(self, code: str) -> MonthlySeries:
         rows = self.session.exec(
             select(MonthlyPriceModel).where(MonthlyPriceModel.code == code)
         ).all()
-        return {row.month: row.close for row in rows}
+        prices = {row.month: row.close for row in rows}
+        self.session.rollback()
+        return prices
 
     def replace(self, code: str, prices: MonthlySeries, fetched_at: datetime) -> None:
         self._store(code, prices, fetched_at, found=True)

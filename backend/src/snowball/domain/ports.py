@@ -1,8 +1,10 @@
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
 from .entities import Account, Asset, Preset, User, UserId
+from .exceptions import PriceHistoryNotFound, PriceHistoryUnavailable
 from .projection import MonthlySeries
 
 
@@ -132,8 +134,32 @@ class MonthlyPriceRepository(ABC):
         raise NotImplementedError
 
 
+# Outcome of one code in fetch_many:
+#   MonthlySeries           -> the prices
+#   None                    -> the source says the ticker does not exist
+#   PriceHistoryUnavailable -> this fetch failed transiently (error, per-fetch or overall deadline)
+FetchOutcome = MonthlySeries | PriceHistoryUnavailable | None
+
+
 class PriceHistoryProvider(ABC):
     @abstractmethod
     def fetch_monthly_closes(self, code: str) -> MonthlySeries:
         """Raises PriceHistoryNotFound or PriceHistoryUnavailable."""
         raise NotImplementedError
+
+    def fetch_many(self, codes: Sequence[str]) -> dict[str, FetchOutcome]:
+        """Fetch every distinct code; one outcome per code, never raises for a single code's failure.
+
+        A transient failure is returned as a PriceHistoryUnavailable value so that the caller
+        can still use the codes that succeeded and decide per code whether the failure matters.
+        This default fetches one code after another; adapters may fetch concurrently with deadlines.
+        """
+        outcomes: dict[str, FetchOutcome] = {}
+        for code in dict.fromkeys(codes):
+            try:
+                outcomes[code] = self.fetch_monthly_closes(code)
+            except PriceHistoryNotFound:
+                outcomes[code] = None
+            except PriceHistoryUnavailable as exc:
+                outcomes[code] = exc
+        return outcomes

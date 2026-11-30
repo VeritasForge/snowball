@@ -1,7 +1,8 @@
 """Shared in-memory fakes and helpers for price-history tests."""
+from collections.abc import Sequence
 from datetime import datetime
 
-from src.snowball.domain.ports import MonthlyPriceRepository, PriceFetchRecord, PriceHistoryProvider
+from src.snowball.domain.ports import FetchOutcome, MonthlyPriceRepository, PriceFetchRecord, PriceHistoryProvider
 from src.snowball.domain.projection import MonthlySeries
 
 
@@ -42,9 +43,16 @@ class FakeRepo(MonthlyPriceRepository):
 
 
 class FakeProvider(PriceHistoryProvider):
+    """`calls`: one entry per code requested upstream; `batches`: the codes of each fetch_many call."""
+
     def __init__(self, prices: dict[str, MonthlySeries | Exception]) -> None:
         self.prices = prices
         self.calls: list[str] = []
+        self.batches: list[list[str]] = []
+
+    def fetch_many(self, codes: Sequence[str]) -> dict[str, FetchOutcome]:
+        self.batches.append(list(codes))
+        return super().fetch_many(codes)
 
     def fetch_monthly_closes(self, code: str) -> MonthlySeries:
         self.calls.append(code)
