@@ -4,7 +4,7 @@
 
 | ❌ 위험한 명령 | 이유 | ✅ 올바른 명령 |
 |----------|------|----------|
-| `alembic stamp head` (기존 환경에서) | head는 항상 **최신 revision**(현재 `0005_monthly_price_tables`). 기존 환경을 head로 stamp하면 0002의 CHECK + partial unique index가 **silently skip** — invalid prod 데이터 검출 안 됨 | `alembic stamp 0001_baseline` (명시적 baseline) 후 `alembic upgrade head` 별도 실행 |
+| `alembic stamp head` (기존 환경에서) | head는 항상 **최신 revision**(현재 `0005_monthly_price_tables`). 기존 환경을 head로 stamp하면 0002의 CHECK + partial unique index가 **silently skip** — invalid prod 데이터 검출 안 됨. 0004의 `account.monthly_contribution` 칸 추가도 함께 건너뛰어져, 새 코드가 그 칸을 조회하는 **모든 계좌 조회·수정이 실패**한다 | `alembic stamp 0001_baseline` (명시적 baseline) 후 `alembic upgrade head` 별도 실행 |
 | `alembic upgrade head` (audit 없이 prod에서) | prod 데이터에 stray category 값 또는 duplicate `(account_id, code)`가 있으면 CHECK/index 추가가 **마이그레이션 실패** — partial deploy 위험 | audit 5 query 먼저 → 결과 clean 확인 → upgrade |
 
 ## 최초 배포 (Plan A 머지 직후) — **USER ACTION REQUIRED**
@@ -27,7 +27,7 @@ uv run alembic current
 # 출력 예: 0001_baseline (head 아님 — 현재 head는 0005_monthly_price_tables)
 ```
 
-> **`stamp 0001_baseline` vs `stamp head`**: head는 항상 alembic 그래프의 끝(현재 `0005_monthly_price_tables`). 기존 환경은 0002가 아직 적용 안 된 상태이므로 head로 stamp하면 0002를 "이미 했다"고 거짓 표시되어 **CHECK constraint와 partial unique index가 영원히 안 생긴다**. 명시적 revision id를 쓸 것.
+> **`stamp 0001_baseline` vs `stamp head`**: head는 항상 alembic 그래프의 끝(현재 `0005_monthly_price_tables`). 기존 환경은 0002가 아직 적용 안 된 상태이므로 head로 stamp하면 0002를 "이미 했다"고 거짓 표시되어 **CHECK constraint와 partial unique index가 영원히 안 생긴다**. 0004도 같은 방식으로 건너뛰어져 계좌의 월 적립액 칸이 만들어지지 않는다. 명시적 revision id를 쓸 것.
 
 ### Phase 2 — Audit + upgrade (각 환경 1회, audit 결과 clean 확인 후)
 
