@@ -1,15 +1,28 @@
 from uuid import UUID
-from sqlmodel import Session, select
+from datetime import datetime
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, delete, select
 from sqlalchemy.orm import selectinload
 from ...domain.ports import (
     AbstractPresetRepository,
     AccountRepository,
     AssetRepository,
     AuthRepository,
+    MonthlyPriceRepository,
+    PriceFetchRecord,
 )
+from ...domain.projection import MonthlySeries
 from ...domain.entities import Account, Asset, Preset, PresetItem, User, UserId
 from ...domain.enums import AssetCategory
-from .models import AccountModel, AssetModel, PresetItemModel, PresetModel, UserModel
+from .models import (
+    AccountModel,
+    AssetModel,
+    MonthlyPriceModel,
+    PresetItemModel,
+    PresetModel,
+    PriceHistoryFetchModel,
+    UserModel,
+)
 
 class SqlAlchemyAuthRepository(AuthRepository):
     def __init__(self, session: Session):
@@ -325,3 +338,46 @@ class SqlAlchemyPresetRepository(AbstractPresetRepository):
         if model:
             self.session.delete(model)
             self.session.commit()
+
+
+class SqlAlchemyMonthlyPriceRepository(MonthlyPriceRepository):
+    def __init__(self, session: Session):
+        self.session = session
+
+    def get_fetch(self, code: str) -> PriceFetchRecord | None:
+        model = self.session.get(PriceHistoryFetchModel, code)
+        if model is None:
+            return None
+        return PriceFetchRecord(fetched_at=model.fetched_at, found=model.found)
+
+    def get_prices(self, code: str) -> MonthlySeries:
+        rows = self.session.exec(
+            select(MonthlyPriceModel).where(MonthlyPriceModel.code == code)
+        ).all()
+        return {row.month: row.close for row in rows}
+
+    def replace(self, code: str, prices: MonthlySeries, fetched_at: datetime) -> None:
+        self._store(code, prices, fetched_at, found=True)
+
+    def mark_not_found(self, code: str, fetched_at: datetime) -> None:
+        self._store(code, {}, fetched_at, found=False)
+
+    def _store(
+        self, code: str, prices: MonthlySeries, fetched_at: datetime, found: bool
+    ) -> None:
+        self.session.exec(delete(MonthlyPriceModel).where(MonthlyPriceModel.code == code))
+        self.session.exec(
+            delete(PriceHistoryFetchModel).where(PriceHistoryFetchModel.code == code)
+        )
+        self.session.add_all(
+            MonthlyPriceModel(code=code, month=month, close=close)
+            for month, close in prices.items()
+        )
+        self.session.add(
+            PriceHistoryFetchModel(code=code, fetched_at=fetched_at, found=found)
+        )
+        try:
+            self.session.commit()
+        except IntegrityError:
+            # Another request stored the same ticker first; its data stands.
+            self.session.rollback()

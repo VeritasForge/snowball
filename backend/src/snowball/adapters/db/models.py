@@ -151,3 +151,21 @@ class PresetItemModel(SQLModel, table=True):
     target_weight: float = 0.0
 
     preset: PresetModel | None = Relationship(back_populates="items")
+
+
+class MonthlyPriceModel(SQLModel, table=True):
+    """Month-end closing price of one ticker ("YYYY-MM")."""
+    __tablename__ = "monthly_price"
+
+    code: str = Field(primary_key=True)
+    month: str = Field(primary_key=True)
+    close: float
+
+
+class PriceHistoryFetchModel(SQLModel, table=True):
+    """When prices of a ticker were last fetched, and whether any were found."""
+    __tablename__ = "price_history_fetch"
+
+    code: str = Field(primary_key=True)
+    fetched_at: datetime
+    found: bool

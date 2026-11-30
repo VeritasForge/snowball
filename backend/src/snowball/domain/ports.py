@@ -1,6 +1,9 @@
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from datetime import datetime
 
 from .entities import Account, Asset, Preset, User, UserId
+from .projection import MonthlySeries
 
 
 class AuthRepository(ABC):
@@ -95,4 +98,30 @@ class MarketDataProvider(ABC):
     @abstractmethod
     async def search_by_name(self, query: str) -> list[dict]:
         """Search KRX stocks by name. Returns [{name, code, market}]."""
+        raise NotImplementedError
+
+
+@dataclass(frozen=True)
+class PriceFetchRecord:
+    fetched_at: datetime
+    found: bool
+
+
+class MonthlyPriceRepository(ABC):
+    @abstractmethod
+    def get_fetch(self, code: str) -> PriceFetchRecord | None:
+        raise NotImplementedError
+
+    @abstractmethod
+    def get_prices(self, code: str) -> MonthlySeries:
+        raise NotImplementedError
+
+    @abstractmethod
+    def replace(self, code: str, prices: MonthlySeries, fetched_at: datetime) -> None:
+        """Replace all stored months of `code` and record found=True."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def mark_not_found(self, code: str, fetched_at: datetime) -> None:
+        """Delete stored months of `code` and record found=False."""
         raise NotImplementedError
