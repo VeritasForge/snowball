@@ -125,3 +125,10 @@ class MonthlyPriceRepository(ABC):
     def mark_not_found(self, code: str, fetched_at: datetime) -> None:
         """Delete stored months of `code` and record found=False."""
         raise NotImplementedError
+
+
+class PriceHistoryProvider(ABC):
+    @abstractmethod
+    def fetch_monthly_closes(self, code: str) -> MonthlySeries:
+        """Raises PriceHistoryNotFound or PriceHistoryUnavailable."""
+        raise NotImplementedError
