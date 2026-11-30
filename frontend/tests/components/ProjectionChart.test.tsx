@@ -59,6 +59,15 @@ describe('ProjectionChart', () => {
     expect(screen.getByTestId('withContribution-label-0')).toBeEmptyDOMElement();
   });
 
+  it('마지막(30년) 금액은 오른쪽 끝에 맞춰 잘리지 않게 하고 나머지는 가운데에 둔다', () => {
+    render(<ProjectionChart series={series} showContribution />);
+    const anchor = (year: number) =>
+      screen.getByTestId(`withContribution-label-${year}`).querySelector('text')!.getAttribute('text-anchor');
+    expect(anchor(30)).toBe('end');
+    expect(anchor(10)).toBe('middle');
+    expect(anchor(20)).toBe('middle');
+  });
+
   it('축과 툴팁은 한국어 표기를 쓴다', () => {
     render(<ProjectionChart series={series} showContribution />);
     expect(screen.getByTestId('x-axis')).toHaveTextContent('지금|10년');

@@ -117,6 +117,20 @@ describe('Home Page Integration', () => {
     expect(updateMonthlyContribution).toHaveBeenCalledWith(1, '5');
   });
 
+  it('[Regression] 요약 카드와 전망 영역이 같은 key를 쓰지 않는다', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      mockUsePortfolioData.mockReturnValue(createMockReturn({
+        accounts: [{ ...mockAccount, assets: [HOLD_ASSET], total_asset_value: 700000 }],
+      }));
+      render(<Home />);
+      const sameKey = errorSpy.mock.calls.filter((args) => String(args[0]).includes('same key'));
+      expect(sameKey).toHaveLength(0);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
   it('[Happy] 표가 좁아지지 않도록 보조 패널은 2xl 이상에서만 옆으로 배치한다', () => {
     const { container } = render(<Home />);
     expect(container.querySelector('[class~="2xl:flex-row"]')).not.toBeNull();

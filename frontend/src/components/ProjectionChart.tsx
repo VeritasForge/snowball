@@ -18,9 +18,12 @@ interface LabelProps {
   index?: number;
 }
 
+const LAST_YEAR = HORIZONS[HORIZONS.length - 1];
+
+// The last label grows leftward from its point so it is never cut off at the right edge.
 const renderHorizonLabel = ({ x = 0, y = 0, value = 0, index = 0 }: LabelProps) =>
   (HORIZONS as readonly number[]).includes(index) ? (
-    <text x={x} y={Number(y) - 8} textAnchor="middle" fontSize={11} fill="currentColor" className="font-mono">
+    <text x={x} y={Number(y) - 8} textAnchor={index === LAST_YEAR ? 'end' : 'middle'} fontSize={11} fill="currentColor" className="font-mono">
       {formatKoreanAmount(Number(value))}
     </text>
   ) : null;
@@ -34,8 +37,8 @@ export function ProjectionChart({ series, showContribution }: ProjectionChartPro
 
   return (
     <div role="img" aria-label="30년 자산 성장 그래프" className="h-[280px] w-full text-foreground">
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={data} margin={{ top: 24, right: 24, bottom: 4, left: 8 }}>
+      <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 320, height: 280 }}>
+        <ComposedChart data={data} margin={{ top: 24, right: 16, bottom: 4, left: 8 }}>
           <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
           <XAxis
             dataKey="year" ticks={[0, ...HORIZONS]} tickFormatter={yearLabel}
