@@ -4,7 +4,6 @@ from datetime import datetime
 import pytest
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
-
 from src.snowball.adapters.db.repositories import SqlAlchemyMonthlyPriceRepository
 from src.snowball.domain.ports import PriceFetchRecord
 

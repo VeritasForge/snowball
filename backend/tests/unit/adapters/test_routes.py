@@ -127,16 +127,21 @@ class TestPortfolioReturnRoute:
     """Unit-level coverage for POST /finance/portfolio-return (e2e is omitted from coverage)."""
 
     def test_price_dependency_factories_return_correct_types(self):
-        from src.snowball.adapters.api.routes import get_monthly_price_repo, get_price_history_provider
-        from src.snowball.adapters.db.repositories import SqlAlchemyMonthlyPriceRepository
+        from src.snowball.adapters.api.routes import (
+            get_monthly_price_repo,
+            get_price_history_provider,
+        )
+        from src.snowball.adapters.db.repositories import (
+            SqlAlchemyMonthlyPriceRepository,
+        )
         from src.snowball.adapters.external.price_history import FdrPriceHistoryProvider
 
         assert isinstance(get_monthly_price_repo(session=MagicMock()), SqlAlchemyMonthlyPriceRepository)
         assert isinstance(get_price_history_provider(), FdrPriceHistoryProvider)
 
     def test_maps_result_including_substitutions(self):
-        from src.snowball.adapters.api.routes import portfolio_return
         from src.snowball.adapters.api.dtos import PortfolioReturnRequest
+        from src.snowball.adapters.api.routes import portfolio_return
         from src.snowball.domain.enums import ReturnStatus
         from src.snowball.domain.projection import PortfolioReturn, Substitution
 
@@ -153,8 +158,8 @@ class TestPortfolioReturnRoute:
         assert response.missing_codes == ["Z"]
 
     def test_unavailable_history_maps_to_503_without_details(self):
-        from src.snowball.adapters.api.routes import portfolio_return
         from src.snowball.adapters.api.dtos import PortfolioReturnRequest
+        from src.snowball.adapters.api.routes import portfolio_return
         from src.snowball.domain.exceptions import PriceHistoryUnavailable
 
         body = PortfolioReturnRequest(items=[{"code": "A", "weight": 50}])

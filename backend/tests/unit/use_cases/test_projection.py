@@ -1,13 +1,12 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-
 from src.snowball.domain.enums import ReturnStatus
 from src.snowball.domain.exceptions import PriceHistoryNotFound, PriceHistoryUnavailable
-from src.snowball.domain.proxy_table import ProxyEntry
-from src.snowball.domain.projection import Holding, Substitution
-from src.snowball.use_cases.projection import CalculatePortfolioReturnUseCase, utc_now
 from src.snowball.domain.ports import PriceFetchRecord
+from src.snowball.domain.projection import Holding, Substitution
+from src.snowball.domain.proxy_table import ProxyEntry
+from src.snowball.use_cases.projection import CalculatePortfolioReturnUseCase, utc_now
 from tests.price_fixtures import FakeProvider, FakeRepo, months
 
 NOW = datetime(2026, 11, 30, 12, 0)

@@ -369,7 +369,7 @@ class SqlAlchemyMonthlyPriceRepository(MonthlyPriceRepository):
     def purge_not_found(self, older_than: datetime) -> None:
         self.session.exec(
             delete(PriceHistoryFetchModel).where(
-                PriceHistoryFetchModel.found == False,  # noqa: E712
+                PriceHistoryFetchModel.found == False,
                 PriceHistoryFetchModel.fetched_at < older_than,
             )
         )

@@ -1,8 +1,16 @@
 from http import HTTPStatus
-from fastapi.testclient import TestClient
 from unittest.mock import MagicMock
+
+import pytest
+from fastapi.testclient import TestClient
+from main import app
+from sqlmodel import Session
+from src.snowball.adapters.api.routes import get_market_data, get_price_history_provider
+from src.snowball.domain.enums import ReturnStatus
+from src.snowball.domain.exceptions import PriceHistoryNotFound, PriceHistoryUnavailable
 from src.snowball.domain.ports import MarketDataProvider
-from src.snowball.adapters.api.routes import get_market_data
+from tests.price_fixtures import FakeProvider, months
+
 
 def test_finance_lookup_success(client: TestClient):
     # Given: Mocked market data provider finding an asset
@@ -242,14 +250,6 @@ def test_finance_search_response_omits_extra_fields(client):
 
 
 # --- POST /finance/portfolio-return -------------------------------------------------
-import pytest
-from sqlmodel import Session
-from main import app
-from src.snowball.adapters.api.routes import get_price_history_provider
-from src.snowball.domain.enums import ReturnStatus
-from src.snowball.domain.exceptions import PriceHistoryNotFound, PriceHistoryUnavailable
-from tests.price_fixtures import FakeProvider, months
-
 
 @pytest.fixture
 def fake_provider():

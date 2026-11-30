@@ -1,6 +1,5 @@
 """Portfolio annual return calculation tests."""
 import pytest
-
 from src.snowball.domain.enums import CodeMarket
 from src.snowball.domain.projection import (
     WeightedReturns,

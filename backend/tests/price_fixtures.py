@@ -2,7 +2,12 @@
 from collections.abc import Sequence
 from datetime import datetime
 
-from src.snowball.domain.ports import FetchOutcome, MonthlyPriceRepository, PriceFetchRecord, PriceHistoryProvider
+from src.snowball.domain.ports import (
+    FetchOutcome,
+    MonthlyPriceRepository,
+    PriceFetchRecord,
+    PriceHistoryProvider,
+)
 from src.snowball.domain.projection import MonthlySeries
 
 

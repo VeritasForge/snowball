@@ -12,8 +12,8 @@ from uuid import UUID
 
 from ...infrastructure.db import get_session
 from ..db.repositories import (
-    SqlAlchemyAccountRepository, SqlAlchemyMonthlyPriceRepository, SqlAlchemyAssetRepository,
-    SqlAlchemyAuthRepository, SqlAlchemyPresetRepository,
+    SqlAlchemyAccountRepository, SqlAlchemyAssetRepository,
+    SqlAlchemyAuthRepository, SqlAlchemyMonthlyPriceRepository, SqlAlchemyPresetRepository,
 )
 from ..external.market_data import RealMarketDataProvider
 from ..external.price_history import FdrPriceHistoryProvider
@@ -79,7 +79,9 @@ def get_market_data():
 def get_price_history_provider() -> FdrPriceHistoryProvider:
     return FdrPriceHistoryProvider()
 
-def get_monthly_price_repo(session: Session = Depends(get_session)) -> SqlAlchemyMonthlyPriceRepository:
+def get_monthly_price_repo(
+    session: Annotated[Session, Depends(get_session)],
+) -> SqlAlchemyMonthlyPriceRepository:
     return SqlAlchemyMonthlyPriceRepository(session)
 
 def get_password_hasher():

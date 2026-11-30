@@ -486,3 +486,50 @@ def test_0004_adds_monthly_contribution_defaulting_to_zero(tmp_path: Path):
         value = conn.execute(text("SELECT monthly_contribution FROM account")).scalar()
     engine.dispose()
     assert value == 0
+
+
+def _schema(db_url: str) -> tuple[set[str], set[str]]:
+    """(table names, account column names) of the DB at db_url."""
+    from sqlalchemy import create_engine, inspect
+
+    engine = create_engine(db_url)
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    columns = {c["name"] for c in inspector.get_columns("account")}
+    engine.dispose()
+    return tables, columns
+
+
+PRICE_TABLES = {"monthly_price", "price_history_fetch"}
+
+
+def test_create_all_db_stamped_at_0003_upgrades_to_head_keeping_new_schema(tmp_path: Path):
+    # [Boundary] create_all already made the column and tables → 0004/0005 skip them.
+    import src.snowball.adapters.db.models  # noqa: F401  registers every model
+    from sqlalchemy import create_engine
+    from sqlmodel import SQLModel
+
+    db_url = f"sqlite:///{tmp_path / 'create_all.db'}"
+    engine = create_engine(db_url)
+    SQLModel.metadata.create_all(engine)
+    engine.dispose()
+
+    assert _run_alembic(["stamp", "0003_preset_tables"], db_url).returncode == 0
+    upgraded = _run_alembic(["upgrade", "head"], db_url)
+    assert upgraded.returncode == 0, upgraded.stderr
+    tables, columns = _schema(db_url)
+    assert "monthly_contribution" in columns and PRICE_TABLES <= tables
+
+
+def test_downgrade_to_0003_removes_new_schema_and_upgrade_restores_it(sqlite_url):
+    # [Happy] head → 0003 drops account.monthly_contribution and both price tables; head again restores.
+    assert _run_alembic(["upgrade", "head"], sqlite_url).returncode == 0
+    down = _run_alembic(["downgrade", "0003_preset_tables"], sqlite_url)
+    assert down.returncode == 0, down.stderr
+    tables, columns = _schema(sqlite_url)
+    assert "monthly_contribution" not in columns and not (PRICE_TABLES & tables)
+
+    up = _run_alembic(["upgrade", "head"], sqlite_url)
+    assert up.returncode == 0, up.stderr
+    tables, columns = _schema(sqlite_url)
+    assert "monthly_contribution" in columns and PRICE_TABLES <= tables
