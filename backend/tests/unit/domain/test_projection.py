@@ -1,10 +1,11 @@
 """Portfolio annual return calculation tests."""
 import pytest
 
+from src.snowball.domain.enums import CodeMarket
 from src.snowball.domain.projection import (
     WeightedReturns,
     calculate_annual_return,
-    is_usd_code,
+    classify_code,
     monthly_returns,
     splice_returns,
     to_krw,
@@ -78,6 +79,26 @@ def test_annual_return_is_none_without_usable_data(series):
     assert calculate_annual_return(series) is None
 
 
-@pytest.mark.parametrize("code,expected", [("360750", False), ("0162Z0", False), ("SPY", True), ("BRK.B", True)])
-def test_is_usd_code(code, expected):
-    assert is_usd_code(code) is expected
+@pytest.mark.parametrize("code", ["360750", "0162Z0", "069500"])
+def test_six_chars_starting_with_a_digit_are_domestic(code):
+    assert classify_code(code) == CodeMarket.DOMESTIC
+
+
+@pytest.mark.parametrize("code", ["SPY", "BRK.B", "BRK-B", "A", "GOOGL", "QQQ"])
+def test_us_ticker_shapes_are_us(code):
+    assert classify_code(code) == CodeMarket.US
+
+
+@pytest.mark.parametrize("code", [
+    "N225", "KOSPI", "KS11", "KQ11", "KOSDAQ", "KS200", "KPI200", "DJI", "IXIC", "US500", "RUT", "VIX",
+    "SSEC", "FTSE", "HSI", "FCHI", "GDAXI", "US5YT", "US10YT", "US30YT",
+])
+def test_index_aliases_are_unsupported(code):
+    assert classify_code(code) == CodeMarket.UNSUPPORTED
+
+
+@pytest.mark.parametrize("code", [
+    "BTC-KRW", "7203.T", "0700.HK", "600519.SS", "USD/KRW", "A B", "TOOLONG", "BRK.BB", "1-2345", "36075", "spy", "",
+])
+def test_other_shapes_are_unsupported(code):
+    assert classify_code(code) == CodeMarket.UNSUPPORTED

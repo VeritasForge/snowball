@@ -1,7 +1,7 @@
 """AssetCategory StrEnum tests (Happy/Boundary/Error)."""
 import pytest
 
-from src.snowball.domain.enums import AssetCategory, ReturnStatus
+from src.snowball.domain.enums import AssetCategory, CodeMarket, ReturnStatus
 
 
 class TestAssetCategoryMembers:
@@ -51,3 +51,12 @@ class TestReturnStatus:
         assert ReturnStatus.PRICE_NOT_FOUND == "price_not_found"
         assert ReturnStatus.INSUFFICIENT_HISTORY == "insufficient_history"
         assert len(ReturnStatus) == 4
+
+
+class TestCodeMarket:
+    def test_values(self):
+        # [Happy] 세 분류가 문자열과 일치
+        assert CodeMarket.DOMESTIC == "domestic"
+        assert CodeMarket.US == "us"
+        assert CodeMarket.UNSUPPORTED == "unsupported"
+        assert len(CodeMarket) == 3

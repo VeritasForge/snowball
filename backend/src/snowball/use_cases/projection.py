@@ -1,8 +1,7 @@
-import re
 from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 
-from ..domain.enums import ReturnStatus
+from ..domain.enums import CodeMarket, ReturnStatus
 from ..domain.exceptions import PriceHistoryNotFound, PriceHistoryUnavailable
 from ..domain.ports import MonthlyPriceRepository, PriceHistoryProvider
 from ..domain.projection import (
@@ -12,7 +11,7 @@ from ..domain.projection import (
     Substitution,
     WeightedReturns,
     calculate_annual_return,
-    is_usd_code,
+    classify_code,
     monthly_returns,
     splice_returns,
     to_krw,
@@ -22,7 +21,6 @@ from ..domain.proxy_table import PROXY_TABLE, ProxyEntry
 FX_CODE = "USD/KRW"
 MIN_MONTHS = 12
 NOT_FOUND_TTL = timedelta(hours=24)
-_CODE_PATTERN = re.compile(r"^[A-Z0-9._-]{1,20}$")
 
 
 class CalculatePortfolioReturnUseCase:
@@ -81,7 +79,7 @@ class CalculatePortfolioReturnUseCase:
         self, code: str, loaded: dict[str, MonthlySeries | None], substitutions: list[Substitution]
     ) -> MonthlySeries | None:
         """Monthly KRW returns of `code`, or None when the ticker is unknown."""
-        if not _CODE_PATTERN.match(code):
+        if classify_code(code) == CodeMarket.UNSUPPORTED:
             return None
         prices = self._krw_prices(code, loaded)
         if prices is None:
@@ -104,7 +102,7 @@ class CalculatePortfolioReturnUseCase:
 
     def _krw_prices(self, code: str, loaded: dict[str, MonthlySeries | None]) -> MonthlySeries | None:
         prices = self._prices(code, loaded)
-        if prices is None or not is_usd_code(code):
+        if prices is None or classify_code(code) != CodeMarket.US:
             return prices
         fx = self._prices(FX_CODE, loaded)
         assert fx is not None  # _load raises instead of returning None for FX_CODE

@@ -24,3 +24,10 @@ class ReturnStatus(StrEnum):
     NO_TARGET_WEIGHT     = "no_target_weight"
     PRICE_NOT_FOUND      = "price_not_found"
     INSUFFICIENT_HISTORY = "insufficient_history"
+
+
+class CodeMarket(StrEnum):
+    """Which market a ticker code belongs to, which decides its price currency."""
+    DOMESTIC    = "domestic"     # KRW
+    US          = "us"           # USD
+    UNSUPPORTED = "unsupported"  # other markets, indexes, pairs: not computed

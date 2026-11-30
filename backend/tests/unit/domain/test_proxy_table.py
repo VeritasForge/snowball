@@ -1,5 +1,6 @@
 """Proxy table (대응표) tests."""
-from src.snowball.domain.projection import is_usd_code
+from src.snowball.domain.enums import CodeMarket
+from src.snowball.domain.projection import classify_code
 from src.snowball.domain.proxy_table import PROXY_TABLE
 
 
@@ -10,7 +11,7 @@ def test_table_keys_match_entry_codes():
 def test_every_entry_has_basis_and_usd_proxy():
     for e in PROXY_TABLE.values():
         assert e.basis.strip() and e.name.strip()
-        assert is_usd_code(e.proxy_code) and not is_usd_code(e.code)
+        assert classify_code(e.proxy_code) == CodeMarket.US and classify_code(e.code) == CodeMarket.DOMESTIC
 
 
 def test_no_entry_is_its_own_or_a_chained_proxy():

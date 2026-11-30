@@ -1,7 +1,8 @@
 """Portfolio annual return calculation (pure domain logic)."""
+import re
 from dataclasses import dataclass
 
-from .enums import ReturnStatus
+from .enums import CodeMarket, ReturnStatus
 
 MonthlySeries = dict[str, float]  # "YYYY-MM" -> value
 
@@ -44,9 +45,22 @@ class PortfolioReturn:
     missing_codes: tuple[str, ...] = ()
 
 
-def is_usd_code(code: str) -> bool:
-    """Domestic codes are 6 chars starting with a digit (e.g. 0162Z0); the rest are USD."""
-    return not (len(code) == 6 and code[0].isdigit())
+_DOMESTIC_PATTERN = re.compile(r"^[0-9][0-9A-Z]{5}$")  # 360750, 0162Z0
+_US_PATTERN = re.compile(r"^[A-Z]{1,5}([.-][A-Z])?$")  # SPY, BRK.B
+# FinanceDataReader index aliases: US-shaped, but not USD-priced holdings.
+INDEX_ALIASES = frozenset({
+    "KS11", "KOSPI", "KQ11", "KOSDAQ", "KS200", "KPI200", "DJI", "IXIC", "US500", "RUT", "VIX",
+    "N225", "SSEC", "FTSE", "HSI", "FCHI", "GDAXI", "US5YT", "US10YT", "US30YT",
+})
+
+
+def classify_code(code: str) -> CodeMarket:
+    """Domestic (KRW), US (USD), or unsupported (exchange suffixes, pairs, indexes, anything else)."""
+    if _DOMESTIC_PATTERN.match(code):
+        return CodeMarket.DOMESTIC
+    if _US_PATTERN.match(code) and code not in INDEX_ALIASES:
+        return CodeMarket.US
+    return CodeMarket.UNSUPPORTED
 
 
 def _month_index(month: str) -> int:

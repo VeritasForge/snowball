@@ -86,6 +86,36 @@ def test_malformed_code_is_missing_without_calling_provider():
     assert provider.calls == []
 
 
+@pytest.mark.parametrize("code", ["N225", "BTC-KRW", "7203.T", "KOSPI"])
+def test_unsupported_code_is_missing_without_calling_provider_or_storing(code):
+    repo = FakeRepo()
+    uc, provider = make({"069500": months("2025-09", 14, 1.01)}, repo=repo)
+    r = uc.execute([Holding("069500", 50), Holding(code, 50)])
+    assert r.status == ReturnStatus.PRICE_NOT_FOUND and r.missing_codes == (code,)
+    assert provider.calls == ["069500"]
+    assert code not in repo.fetches and code not in repo.prices
+
+
+def test_unsupported_code_is_never_converted_with_exchange_rate():
+    uc, provider = make({"069500": months("2025-09", 14, 1.01)})
+    uc.execute([Holding("069500", 50), Holding("N225", 50)])
+    assert "USD/KRW" not in provider.calls
+
+
+def test_domestic_code_with_letters_is_not_converted():
+    uc, provider = make({"0162Z0": months("2025-09", 14, 1.01)})
+    r = uc.execute([Holding("0162Z0", 100)])
+    assert r.annual_return == pytest.approx(1.01 ** 12 - 1)
+    assert provider.calls == ["0162Z0"]
+
+
+def test_us_class_share_is_converted_with_exchange_rate():
+    uc, provider = make({"BRK.B": months("2025-09", 14, 1.0), "USD/KRW": months("2025-09", 14, 1.01)})
+    r = uc.execute([Holding("brk.b", 100)])
+    assert r.annual_return == pytest.approx(1.01 ** 12 - 1)
+    assert provider.calls == ["BRK.B", "USD/KRW"]
+
+
 def test_code_is_trimmed_uppercased_and_fetched_once():
     uc, provider = make({"SPY": months("2025-09", 14, 1.0), "USD/KRW": months("2025-09", 14, 1.0)})
     r = uc.execute([Holding(" spy ", 50), Holding("SPY", 50)])
