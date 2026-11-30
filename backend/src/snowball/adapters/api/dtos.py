@@ -3,7 +3,7 @@ from typing import Sequence
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from ...domain.enums import AssetCategory
+from ...domain.enums import AssetCategory, ReturnStatus
 
 # A code is a usable match key only when it's a short ticker-shaped token.
 # Asset.code is permissive (any string), so a preset built from an account may
@@ -215,3 +215,30 @@ class ApplyPresetResponse(BaseModel):
     updated_count: int
     created_count: int
     weight_sum: float
+
+
+class PortfolioReturnItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str | None = Field(default=None, max_length=40)
+    weight: float = Field(ge=0, le=1000)
+
+
+class PortfolioReturnRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    items: list[PortfolioReturnItem] = Field(max_length=30)
+
+
+class SubstitutionResponse(BaseModel):
+    code: str
+    proxy_code: str
+    before_month: str
+
+
+class PortfolioReturnResponse(BaseModel):
+    status: ReturnStatus
+    annual_return: float | None
+    period_start: str | None
+    period_end: str | None
+    years: float | None
+    substitutions: list[SubstitutionResponse]
+    missing_codes: list[str]

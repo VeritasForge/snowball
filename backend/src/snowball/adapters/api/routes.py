@@ -12,14 +12,16 @@ from uuid import UUID
 
 from ...infrastructure.db import get_session
 from ..db.repositories import (
-    SqlAlchemyAccountRepository, SqlAlchemyAssetRepository,
+    SqlAlchemyAccountRepository, SqlAlchemyMonthlyPriceRepository, SqlAlchemyAssetRepository,
     SqlAlchemyAuthRepository, SqlAlchemyPresetRepository,
 )
 from ..external.market_data import RealMarketDataProvider
+from ..external.price_history import FdrPriceHistoryProvider
 from ...use_cases.portfolio import CalculatePortfolioUseCase
 from ...use_cases.trade import ExecuteTradeUseCase
 from ...use_cases.assets import FetchAssetInfoUseCase, SearchAssetUseCase
 from ...use_cases.auth import RegisterUserUseCase, LoginUseCase
+from ...use_cases.projection import CalculatePortfolioReturnUseCase
 from ...use_cases.sync import SyncPortfolioUseCase
 from ...use_cases.presets import (
     CreatePresetUseCase, ListPresetsUseCase,
@@ -28,7 +30,8 @@ from ...use_cases.presets import (
 )
 from ...infrastructure.security import PasswordHasher, JWTService
 from ...domain.entities import Account, Asset, Preset, PresetItem, User, UserId
-from ...domain.exceptions import EntityNotFoundException, InsufficientFundsException, InvalidActionException
+from ...domain.projection import Holding
+from ...domain.exceptions import PriceHistoryUnavailable, EntityNotFoundException, InsufficientFundsException, InvalidActionException
 from .dtos import (
     AccountCreate, AccountUpdate, AccountCalculatedResponse,
     AssetCreate, AssetUpdate, AssetResponse, AssetCalculatedResponse,
@@ -36,6 +39,7 @@ from .dtos import (
     AccountResponse, UserRegister, UserLogin, TokenResponse, UserResponse,
     RefreshTokenRequest, AssetInfoResponse, TickerSearchResult,
     PresetCreate, PresetResponse, PresetItemResponse, ApplyPresetResponse,
+    PortfolioReturnRequest, PortfolioReturnResponse, SubstitutionResponse,
 )
 
 router = APIRouter()
@@ -66,6 +70,12 @@ def get_preset_repo(session: Session = Depends(get_session)):
 
 def get_market_data():
     return RealMarketDataProvider()
+
+def get_price_history_provider() -> FdrPriceHistoryProvider:
+    return FdrPriceHistoryProvider()
+
+def get_monthly_price_repo(session: Session = Depends(get_session)) -> SqlAlchemyMonthlyPriceRepository:
+    return SqlAlchemyMonthlyPriceRepository(session)
 
 def get_password_hasher():
     return PasswordHasher()
@@ -396,6 +406,34 @@ async def search_assets(
         logger.exception("Ticker search failed for query=%r", q)
         raise HTTPException(HTTPStatus.INTERNAL_SERVER_ERROR, "Search failed")
     return results
+
+
+@router.post("/finance/portfolio-return", response_model=PortfolioReturnResponse)
+@limiter.limit(_finance_rate_limit)
+def portfolio_return(
+    request: Request,
+    body: PortfolioReturnRequest,
+    price_repo: Annotated[SqlAlchemyMonthlyPriceRepository, Depends(get_monthly_price_repo)],
+    provider: Annotated[FdrPriceHistoryProvider, Depends(get_price_history_provider)],
+):
+    holdings = [Holding(item.code, item.weight) for item in body.items]
+    try:
+        result = CalculatePortfolioReturnUseCase(price_repo, provider).execute(holdings)
+    except PriceHistoryUnavailable as exc:
+        logger.warning("Price history unavailable: %s", exc)
+        raise HTTPException(HTTPStatus.SERVICE_UNAVAILABLE, "Price history temporarily unavailable")
+    return PortfolioReturnResponse(
+        status=result.status,
+        annual_return=result.annual_return,
+        period_start=result.period_start,
+        period_end=result.period_end,
+        years=result.years,
+        substitutions=[
+            SubstitutionResponse(code=s.code, proxy_code=s.proxy_code, before_month=s.before_month)
+            for s in result.substitutions
+        ],
+        missing_codes=list(result.missing_codes),
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────

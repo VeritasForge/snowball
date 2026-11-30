@@ -239,3 +239,81 @@ def test_finance_search_response_omits_extra_fields(client):
     body = response.json()
     assert set(body[0].keys()) == {"name", "code", "market"}
     app.dependency_overrides.pop(get_market_data)
+
+
+# --- POST /finance/portfolio-return -------------------------------------------------
+import pytest
+from sqlmodel import Session
+from main import app
+from src.snowball.adapters.api.routes import get_price_history_provider
+from src.snowball.domain.enums import ReturnStatus
+from src.snowball.domain.exceptions import PriceHistoryNotFound, PriceHistoryUnavailable
+from tests.price_fixtures import FakeProvider, months
+
+
+@pytest.fixture
+def fake_provider():
+    provider = FakeProvider({})
+    app.dependency_overrides[get_price_history_provider] = lambda: provider
+    return provider
+
+
+def _body(code="069500", weight=100):
+    return {"items": [{"code": code, "weight": weight}]}
+
+
+def test_portfolio_return_ok(client, fake_provider):
+    fake_provider.prices["069500"] = months("2025-09", 14, 1.01)
+    res = client.post("/finance/portfolio-return", json=_body())
+    assert res.status_code == HTTPStatus.OK
+    assert res.json() == {
+        "status": ReturnStatus.OK, "annual_return": pytest.approx(1.01 ** 12 - 1),
+        "period_start": "2025-10", "period_end": "2026-10",
+        "years": pytest.approx(13 / 12), "substitutions": [], "missing_codes": [],
+    }
+
+
+def test_portfolio_return_reports_missing_ticker(client, fake_provider):
+    fake_provider.prices["999999"] = PriceHistoryNotFound()
+    body = client.post("/finance/portfolio-return", json=_body("999999")).json()
+    assert body["status"] == ReturnStatus.PRICE_NOT_FOUND
+    assert body["missing_codes"] == ["999999"] and body["annual_return"] is None
+
+
+def test_portfolio_return_works_without_login(session: Session, fake_provider):
+    from fastapi.testclient import TestClient
+    from src.snowball.infrastructure.db import get_session
+    app.dependency_overrides[get_session] = lambda: session
+    fake_provider.prices["069500"] = months("2025-09", 14, 1.01)
+    anonymous = TestClient(app, base_url="http://testserver/api/v1")
+    assert anonymous.post("/finance/portfolio-return", json=_body()).status_code == HTTPStatus.OK
+
+
+def test_portfolio_return_stores_prices_for_next_call(client, fake_provider):
+    fake_provider.prices["069500"] = months("2025-09", 14, 1.01)
+    client.post("/finance/portfolio-return", json=_body())
+    client.post("/finance/portfolio-return", json=_body())
+    assert len(fake_provider.calls) == 1
+
+
+def test_upstream_failure_returns_503_without_details(client, fake_provider):
+    fake_provider.prices["069500"] = PriceHistoryUnavailable("secret upstream text")
+    res = client.post("/finance/portfolio-return", json=_body())
+    assert res.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+    assert "secret" not in res.text
+    assert res.json()["detail"] == "Price history temporarily unavailable"
+
+
+@pytest.mark.parametrize("body", [
+    {"items": [{"code": "A", "weight": 1}] * 31}, {"items": [{"code": "A", "weight": -1}]},
+    {"items": [{"code": "A", "weight": 1, "x": 1}]}, {}])
+def test_portfolio_return_rejects_bad_input(client, fake_provider, body):
+    assert client.post("/finance/portfolio-return", json=body).status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+def test_portfolio_return_is_rate_limited(client, fake_provider, monkeypatch):
+    monkeypatch.setenv("FINANCE_RATE_LIMIT", "2/minute")
+    fake_provider.prices["069500"] = months("2025-09", 14, 1.01)
+    assert client.post("/finance/portfolio-return", json=_body()).status_code == HTTPStatus.OK
+    assert client.post("/finance/portfolio-return", json=_body()).status_code == HTTPStatus.OK
+    assert client.post("/finance/portfolio-return", json=_body()).status_code == HTTPStatus.TOO_MANY_REQUESTS

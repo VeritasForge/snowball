@@ -121,3 +121,46 @@ class TestGetCurrentUser:
         with pytest.raises(HTTPException) as exc_info:
             get_current_user(token=token, jwt_service=jwt_service, auth_repo=mock_auth_repo)
         assert exc_info.value.status_code == 401
+
+
+class TestPortfolioReturnRoute:
+    """Unit-level coverage for POST /finance/portfolio-return (e2e is omitted from coverage)."""
+
+    def test_price_dependency_factories_return_correct_types(self):
+        from src.snowball.adapters.api.routes import get_monthly_price_repo, get_price_history_provider
+        from src.snowball.adapters.db.repositories import SqlAlchemyMonthlyPriceRepository
+        from src.snowball.adapters.external.price_history import FdrPriceHistoryProvider
+
+        assert isinstance(get_monthly_price_repo(session=MagicMock()), SqlAlchemyMonthlyPriceRepository)
+        assert isinstance(get_price_history_provider(), FdrPriceHistoryProvider)
+
+    def test_maps_result_including_substitutions(self):
+        from src.snowball.adapters.api.routes import portfolio_return
+        from src.snowball.adapters.api.dtos import PortfolioReturnRequest
+        from src.snowball.domain.enums import ReturnStatus
+        from src.snowball.domain.projection import PortfolioReturn, Substitution
+
+        result = PortfolioReturn(
+            status=ReturnStatus.OK, annual_return=0.1, period_start="2024-01", period_end="2025-01",
+            years=1.0, substitutions=(Substitution("A", "B", "2024-06"),), missing_codes=("Z",),
+        )
+        body = PortfolioReturnRequest(items=[{"code": "A", "weight": 50}])
+        with patch("src.snowball.adapters.api.routes.CalculatePortfolioReturnUseCase") as uc:
+            uc.return_value.execute.return_value = result
+            response = portfolio_return.__wrapped__(MagicMock(), body, MagicMock(), MagicMock())
+        assert response.status == ReturnStatus.OK
+        assert response.substitutions[0].proxy_code == "B"
+        assert response.missing_codes == ["Z"]
+
+    def test_unavailable_history_maps_to_503_without_details(self):
+        from src.snowball.adapters.api.routes import portfolio_return
+        from src.snowball.adapters.api.dtos import PortfolioReturnRequest
+        from src.snowball.domain.exceptions import PriceHistoryUnavailable
+
+        body = PortfolioReturnRequest(items=[{"code": "A", "weight": 50}])
+        with patch("src.snowball.adapters.api.routes.CalculatePortfolioReturnUseCase") as uc:
+            uc.return_value.execute.side_effect = PriceHistoryUnavailable("secret")
+            with pytest.raises(HTTPException) as exc_info:
+                portfolio_return.__wrapped__(MagicMock(), body, MagicMock(), MagicMock())
+        assert exc_info.value.status_code == 503
+        assert "secret" not in str(exc_info.value.detail)
