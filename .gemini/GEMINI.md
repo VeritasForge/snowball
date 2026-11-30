@@ -14,16 +14,22 @@
     *   **Entities**: `Asset` (주식/채권 등 자산 정보), `Portfolio` (계좌 및 자산 집합), `Account` (계좌 정보).
     *   **Value Objects**: `Money`, `Quantity`, `Ratio` (타입 안전성을 위한 VO).
     *   **Services**: `RebalancingService` (리밸런싱 로직 계산 - 순수 비즈니스 로직).
+    *   **Projection (`projection.py`)**: 월말 가격 → 월 수익률, 대응표 보충(`splice_returns`), 환율 반영(`to_krw`), 포트폴리오 과거 연 수익률(`calculate_annual_return`). 외부 의존 없는 순수 계산.
+    *   **Proxy table (`proxy_table.py`)**: `PROXY_TABLE` — 짧은 과거를 가진 종목코드 → 보충 종목(`ProxyEntry`). 종목코드 정확 일치만 보충.
+    *   `Account.monthly_contribution`: 계좌별 월 적립액 (음수 거부).
 
 *   **Use Cases (`src/snowball/use_cases`)**:
     *   `CalculatePortfolioUseCase`: 포트폴리오 자산 조회 및 리밸런싱 계산 실행.
     *   `ManageAssetsUseCase`: 자산 추가/수정/삭제.
     *   `ManageAccountsUseCase`: 계좌 생성/수정/삭제.
+    *   `CalculatePortfolioReturnUseCase` (`projection.py`): 저장된 월말 가격 + 과거 시세 조회로 포트폴리오 연 수익률 계산.
 
 *   **Adapters (`src/snowball/adapters`)**:
     *   **API**: RESTful API Endpoints (`/api/v1/assets`, `/api/v1/accounts`).
     *   **Persistence**: `SQLModelAssetRepository`, `SQLModelAccountRepository` (DB 접근).
-    *   **External Interfaces**: `FinanceDataReader`를 이용한 실시간 주가 조회 어댑터.
+    *   **External Interfaces**: `FinanceDataReader`를 이용한 실시간 주가 조회 어댑터, 과거 월말 가격 조회 어댑터(`FdrPriceHistoryProvider`, `external/price_history.py`).
+    *   **Monthly price storage**: `MonthlyPriceModel`/`PriceHistoryFetchModel` 테이블, `SqlAlchemyMonthlyPriceRepository` (월 1회 종목 전체 기간 재수신).
+    *   **Portfolio return API**: `POST /api/v1/finance/portfolio-return` (무로그인, 접속 주소별 제한 `PORTFOLIO_RETURN_RATE_LIMIT` 기본 `20/minute`, 최대 30종목). 계좌 수정 `PATCH /api/v1/accounts/{id}`는 `monthly_contribution`도 받음.
 
 ### 1.2 Frontend (`frontend/`)
 *   **Components (`src/components/`)**:
@@ -35,6 +41,10 @@
     *   `CategorySelector`: 자산군(주식, 채권 등) 선택 UI.
     *   `DonutChart`: Asset allocation visualization using `recharts`. Shows portfolio breakdown including cash.
     *   `SummarySection`: Portfolio summary statistics (Total, P&L, Invested, Cash) in a responsive grid.
+    *   `FutureProjection`: 자산 목록 아래 10/20/30년 전망 표 + 월 적립액 입력 (`ProjectionChart` 포함).
+    *   `ProjectionChart`: 전망 성장 곡선 (`recharts`).
+    *   `usePortfolioReturn` (`lib/hooks/`): 종목코드·목표 비중이 바뀔 때만 `portfolio-return` 요청.
+    *   `lib/projection.ts`: 미래 금액·지금 가치 계산, 금액 억/만 단위 포맷 (화면에서 계산).
 
 *   **Features**:
     *   **Multi-Account**: 다중 계좌 지원 및 계좌 간 전환.
@@ -271,6 +281,9 @@ RED → GREEN → REFACTOR
 ---
 
 ## 5. Recent Changes
+- Feature: 미래 자산 전망 — 목표 비중의 과거 연 수익률(월말 가격 저장, 대응표로 짧은 과거 보충)로 10/20/30년 뒤 금액을 표·그래프로 표시 (`FutureProjection`, `POST /api/v1/finance/portfolio-return`)
+- DB: 월 적립액(`Account.monthly_contribution`)과 월말 가격 테이블 마이그레이션 추가
+- Docs: 대응표 추가 방법을 README.md에 기록 (`domain/proxy_table.py`)
 - Bug Fix: Guest users no longer redirected to /auth on first visit (frontend/src/lib/hooks/usePortfolioData.ts:18-35)
 - Auth: Added `isAuthenticated` check before redirect in fetchWithAuth - only authenticated users redirect on token refresh failure
 - Refactor: Prevent "Bearer null" headers by conditionally adding Authorization header
