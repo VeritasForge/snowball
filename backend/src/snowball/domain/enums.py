@@ -17,3 +17,10 @@ class AssetCategory(StrEnum):
     COMMODITY     = "원자재"
     CASH          = "현금"
     OTHER         = "기타"
+
+
+class ReturnStatus(StrEnum):
+    OK                   = "ok"
+    NO_TARGET_WEIGHT     = "no_target_weight"
+    PRICE_NOT_FOUND      = "price_not_found"
+    INSUFFICIENT_HISTORY = "insufficient_history"

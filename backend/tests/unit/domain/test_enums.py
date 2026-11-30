@@ -1,7 +1,7 @@
 """AssetCategory StrEnum tests (Happy/Boundary/Error)."""
 import pytest
 
-from src.snowball.domain.enums import AssetCategory
+from src.snowball.domain.enums import AssetCategory, ReturnStatus
 
 
 class TestAssetCategoryMembers:
@@ -41,3 +41,13 @@ class TestAssetCategoryMembers:
         # [Error] 잘못된 값 → ValueError
         with pytest.raises(ValueError):
             AssetCategory("알수없음")
+
+
+class TestReturnStatus:
+    def test_values(self):
+        # [Happy] 네 값이 문자열과 일치
+        assert ReturnStatus.OK == "ok"
+        assert ReturnStatus.NO_TARGET_WEIGHT == "no_target_weight"
+        assert ReturnStatus.PRICE_NOT_FOUND == "price_not_found"
+        assert ReturnStatus.INSUFFICIENT_HISTORY == "insufficient_history"
+        assert len(ReturnStatus) == 4
