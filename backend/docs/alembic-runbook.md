@@ -4,7 +4,7 @@
 
 | ❌ 위험한 명령 | 이유 | ✅ 올바른 명령 |
 |----------|------|----------|
-| `alembic stamp head` (기존 환경에서) | head는 항상 **최신 revision**(현재 `0002_asset_constraints`). 기존 환경을 head로 stamp하면 0002의 CHECK + partial unique index가 **silently skip** — invalid prod 데이터 검출 안 됨 | `alembic stamp 0001_baseline` (명시적 baseline) 후 `alembic upgrade head` 별도 실행 |
+| `alembic stamp head` (기존 환경에서) | head는 항상 **최신 revision**(현재 `0005_monthly_price_tables`). 기존 환경을 head로 stamp하면 0002의 CHECK + partial unique index가 **silently skip** — invalid prod 데이터 검출 안 됨 | `alembic stamp 0001_baseline` (명시적 baseline) 후 `alembic upgrade head` 별도 실행 |
 | `alembic upgrade head` (audit 없이 prod에서) | prod 데이터에 stray category 값 또는 duplicate `(account_id, code)`가 있으면 CHECK/index 추가가 **마이그레이션 실패** — partial deploy 위험 | audit 5 query 먼저 → 결과 clean 확인 → upgrade |
 
 ## 최초 배포 (Plan A 머지 직후) — **USER ACTION REQUIRED**
@@ -13,7 +13,7 @@
 
 ### Phase 1 — Baseline stamp (각 환경 1회)
 
-A1+A2+A3가 한 PR에 포함되어 있으므로 `head`가 `0002`다. 기존 schema는 0001 baseline만 적용된 것으로 간주하고 **명시적으로 `0001_baseline` stamp**:
+Plan A 머지 당시 `head`는 `0002`였다(지금 head는 `0005_monthly_price_tables`). 기존 schema는 0001 baseline만 적용된 것으로 간주하고 **명시적으로 `0001_baseline` stamp**:
 
 ```bash
 # 1. DATABASE_URL 환경변수 설정
@@ -24,10 +24,10 @@ cd backend && uv run alembic stamp 0001_baseline
 
 # 3. 확인
 uv run alembic current
-# 출력 예: 0001_baseline (head 아님 — head는 0002)
+# 출력 예: 0001_baseline (head 아님 — 현재 head는 0005_monthly_price_tables)
 ```
 
-> **`stamp 0001_baseline` vs `stamp head`**: head는 항상 alembic 그래프의 끝(현재 `0002`). 기존 환경은 0002가 아직 적용 안 된 상태이므로 head로 stamp하면 0002를 "이미 했다"고 거짓 표시되어 **CHECK constraint와 partial unique index가 영원히 안 생긴다**. 명시적 revision id를 쓸 것.
+> **`stamp 0001_baseline` vs `stamp head`**: head는 항상 alembic 그래프의 끝(현재 `0005_monthly_price_tables`). 기존 환경은 0002가 아직 적용 안 된 상태이므로 head로 stamp하면 0002를 "이미 했다"고 거짓 표시되어 **CHECK constraint와 partial unique index가 영원히 안 생긴다**. 명시적 revision id를 쓸 것.
 
 ### Phase 2 — Audit + upgrade (각 환경 1회, audit 결과 clean 확인 후)
 
@@ -67,6 +67,15 @@ cd backend && DATABASE_URL="$DATABASE_URL" uv run alembic upgrade head
 ```
 
 CI/CD 파이프라인에서 코드 배포 직후, 앱 부트 직전에 실행하는 것이 권장. transactional DDL 지원 DB(Postgres 등)에서는 실패 시 자동 rollback.
+
+### 미래 자산 전망 배포 (0004·0005): 반드시 새 코드를 띄우기 전에
+
+위 `alembic upgrade head`를 **새 코드가 시작되기 전에** 실행해야 한다.
+
+- **안 하면 무엇이 깨지나:** 앱 시작 시의 `create_all`은 없는 표(`monthly_price`, `price_history_fetch`)만 만들고, 이미 있는 `account` 표에 열을 더하지 않는다. 새 코드는 모든 계좌 조회에서 `account.monthly_contribution`을 읽으므로, `0004` 전에 새 코드가 뜨면 계좌 목록·조회·수정 등 계좌를 다루는 모든 요청이 `no such column: account.monthly_contribution` 같은 DB 오류로 실패한다.
+- **먼저 실행해도 되는 이유:** `0004`는 기본값 0(`server_default="0"`)인 열 하나를 더하고, `0005`는 새 표 두 개를 만든다. 이전 코드는 이 열과 표를 쓰지 않으므로 마이그레이션 후에도 그대로 동작한다.
+- **이미 열이 있는 경우:** `create_all`로 처음부터 만든 DB처럼 열과 표가 이미 있으면 `0004`·`0005`는 건너뛰므로 다시 실행해도 안전하다.
+- **되돌리기:** `uv run alembic downgrade 0003_preset_tables`는 열과 두 표를 지운다(저장된 월말 가격과 월 적립액이 사라짐). 이전 코드로 먼저 돌린 뒤 실행한다.
 
 ## 롤백
 

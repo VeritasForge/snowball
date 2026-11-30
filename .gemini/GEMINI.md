@@ -16,18 +16,19 @@
     *   **Services**: `RebalancingService` (리밸런싱 로직 계산 - 순수 비즈니스 로직).
     *   **Projection (`projection.py`)**: 월말 가격 → 월 수익률, 대응표 보충(`splice_returns`), 환율 반영(`to_krw`), 포트폴리오 과거 연 수익률(`calculate_annual_return`). 외부 의존 없는 순수 계산.
     *   **Proxy table (`proxy_table.py`)**: `PROXY_TABLE` — 짧은 과거를 가진 종목코드 → 보충 종목(`ProxyEntry`). 종목코드 정확 일치만 보충.
-    *   `Account.monthly_contribution`: 계좌별 월 적립액 (음수 거부).
+    *   `Account.monthly_contribution`: 계좌별 월 적립액. 엔티티는 값을 검증하지 않으며, 음수는 API의 계좌 수정 요청(`AccountUpdate`, `ge=0`)에서 거부된다.
+    *   `classify_code` (`projection.py`): 종목코드를 국내(원화) / 미국(달러) / 지원 안 함으로 나눈다. 지원 안 하는 코드(다른 거래소 접미사, `BTC-KRW` 같은 쌍, `N225`·`KOSPI` 같은 지수 별칭)는 외부 조회 없이 "시세 없음"으로 보고한다.
 
 *   **Use Cases (`src/snowball/use_cases`)**:
     *   `CalculatePortfolioUseCase`: 포트폴리오 자산 조회 및 리밸런싱 계산 실행.
     *   `ManageAssetsUseCase`: 자산 추가/수정/삭제.
     *   `ManageAccountsUseCase`: 계좌 생성/수정/삭제.
-    *   `CalculatePortfolioReturnUseCase` (`projection.py`): 저장된 월말 가격 + 과거 시세 조회로 포트폴리오 연 수익률 계산.
+    *   `CalculatePortfolioReturnUseCase` (`projection.py`): 저장된 월말 가격 + 과거 시세 조회로 포트폴리오 연 수익률 계산. 필요한 종목코드를 먼저 모아 저장된 기록을 읽고, 없거나 오래된 종목만 `PriceHistoryProvider.fetch_many`로 한 번에 받는다. 이미 저장된 가격이 있는 종목은 새로 받기가 실패하거나 "없는 종목"이라는 답이 와도 지우지 않고 저장된 가격으로 계산한다.
 
 *   **Adapters (`src/snowball/adapters`)**:
     *   **API**: RESTful API Endpoints (`/api/v1/assets`, `/api/v1/accounts`).
     *   **Persistence**: `SQLModelAssetRepository`, `SQLModelAccountRepository` (DB 접근).
-    *   **External Interfaces**: `FinanceDataReader`를 이용한 실시간 주가 조회 어댑터, 과거 월말 가격 조회 어댑터(`FdrPriceHistoryProvider`, `external/price_history.py`).
+    *   **External Interfaces**: `FinanceDataReader`를 이용한 실시간 주가 조회 어댑터, 과거 월말 가격 조회 어댑터(`FdrPriceHistoryProvider`, `external/price_history.py`; 동시 4개, 종목당 10초, 전체 25초 제한).
     *   **Monthly price storage**: `MonthlyPriceModel`/`PriceHistoryFetchModel` 테이블, `SqlAlchemyMonthlyPriceRepository` (월 1회 종목 전체 기간 재수신).
     *   **Portfolio return API**: `POST /api/v1/finance/portfolio-return` (무로그인, 접속 주소별 제한 `PORTFOLIO_RETURN_RATE_LIMIT` 기본 `20/minute`, 최대 30종목). 계좌 수정 `PATCH /api/v1/accounts/{id}`는 `monthly_contribution`도 받음.
 
@@ -282,7 +283,7 @@ RED → GREEN → REFACTOR
 
 ## 5. Recent Changes
 - Feature: 미래 자산 전망 — 목표 비중의 과거 연 수익률(월말 가격 저장, 대응표로 짧은 과거 보충)로 10/20/30년 뒤 금액을 표·그래프로 표시 (`FutureProjection`, `POST /api/v1/finance/portfolio-return`)
-- DB: 월 적립액(`Account.monthly_contribution`)과 월말 가격 테이블 마이그레이션 추가
+- DB: 월 적립액(`Account.monthly_contribution`)과 월말 가격 테이블 마이그레이션 추가 (새 코드를 띄우기 전에 `alembic upgrade head` 필수 — README 배포 순서 참고)
 - Docs: 대응표 추가 방법을 README.md에 기록 (`domain/proxy_table.py`)
 - Bug Fix: Guest users no longer redirected to /auth on first visit (frontend/src/lib/hooks/usePortfolioData.ts:18-35)
 - Auth: Added `isAuthenticated` check before redirect in fetchWithAuth - only authenticated users redirect on token refresh failure
