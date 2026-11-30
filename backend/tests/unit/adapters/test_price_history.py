@@ -7,7 +7,6 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 import requests
-
 from src.snowball.adapters.external import price_history
 from src.snowball.adapters.external.price_history import FdrPriceHistoryProvider
 from src.snowball.domain.exceptions import PriceHistoryNotFound, PriceHistoryUnavailable
@@ -58,6 +57,31 @@ def test_prefers_adjusted_close_when_present(patch_fdr):
 def test_drops_missing_values(patch_fdr):
     patch_fdr(_df({"2026-09-30": 11.0, "2026-10-30": float("nan")}))
     assert provider.fetch_monthly_closes("SPY") == {"2026-09": 11.0}
+
+
+def test_frame_without_close_columns_is_unavailable(patch_fdr):
+    patch_fdr(_df({"2026-10-30": 12.0}, col="Open"))
+    with pytest.raises(PriceHistoryUnavailable):
+        provider.fetch_monthly_closes("SPY")
+
+
+def test_key_error_inside_reader_is_not_found(patch_fdr):
+    patch_fdr(raises=KeyError("Date"))
+    with pytest.raises(PriceHistoryNotFound):
+        provider.fetch_monthly_closes("SPY")
+
+
+def test_all_nan_adjusted_close_falls_back_to_close(patch_fdr):
+    df = _df({"2026-09-30": 11.0, "2026-10-30": 12.0})
+    df["Adj Close"] = [float("nan"), float("nan")]
+    patch_fdr(df)
+    assert provider.fetch_monthly_closes("SPY") == {"2026-09": 11.0, "2026-10": 12.0}
+
+
+def test_all_nan_adjusted_close_without_close_is_not_found(patch_fdr):
+    patch_fdr(_df({"2026-10-30": float("nan")}, col="Adj Close"))
+    with pytest.raises(PriceHistoryNotFound):
+        provider.fetch_monthly_closes("SPY")
 
 
 def test_requests_full_history_from_1990(patch_fdr):

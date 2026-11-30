@@ -75,6 +75,8 @@ class FdrPriceHistoryProvider(PriceHistoryProvider):
     def fetch_monthly_closes(self, code: str) -> MonthlySeries:
         try:
             df = fdr.DataReader(code, HISTORY_START)
+        except KeyError as e:  # Yahoo knows the symbol but returned no rows
+            raise PriceHistoryNotFound(code) from e
         except Exception as e:
             status = getattr(getattr(e, "response", None), "status_code", None)
             if status == 404:
@@ -84,7 +86,10 @@ class FdrPriceHistoryProvider(PriceHistoryProvider):
         if df is None or df.empty:
             raise PriceHistoryNotFound(code)
 
-        column = "Adj Close" if "Adj Close" in df.columns else "Close"
+        columns = [c for c in ("Adj Close", "Close") if c in df.columns]
+        if not columns:
+            raise PriceHistoryUnavailable(f"{code}: no close column")
+        column = next((c for c in columns if df[c].notna().any()), columns[-1])
         closes = df[column].dropna().sort_index()
         months = closes.groupby(closes.index.to_period("M")).last()
 
