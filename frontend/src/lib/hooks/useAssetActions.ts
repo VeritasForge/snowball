@@ -11,9 +11,11 @@ interface UseAssetActionsOptions {
   accounts: Account[];
   setAccounts: React.Dispatch<React.SetStateAction<Account[]>>;
   fetchAccounts: () => Promise<void>;
+  /** Makes a poll already in flight discard its result (see useAccounts). */
+  markMutation: () => void;
 }
 
-export function useAssetActions({ isGuest, getAuthToken, accounts, setAccounts, fetchAccounts }: UseAssetActionsOptions) {
+export function useAssetActions({ isGuest, getAuthToken, accounts, setAccounts, fetchAccounts, markMutation }: UseAssetActionsOptions) {
   const storeAssets = usePortfolioStore(state => state.assets);
   const storeAddAsset = usePortfolioStore(state => state.addAsset);
   const storeUpdateAsset = usePortfolioStore(state => state.updateAsset);
@@ -130,8 +132,11 @@ export function useAssetActions({ isGuest, getAuthToken, accounts, setAccounts, 
   };
 
   const updateMonthlyContribution = async (accountId: number, val: string | number) => {
-    const numVal = typeof val === 'string' ? parseFloat(val.replace(/,/g, '')) : val;
+    // An emptied input means 0; other non-numeric text and negatives are ignored.
+    const text = typeof val === 'string' ? val.replace(/,/g, '').trim() : null;
+    const numVal = text === null ? (val as number) : text === '' ? 0 : parseFloat(text);
     if (isNaN(numVal) || numVal < 0) return;
+    markMutation();
     setAccounts(prev => prev.map(acc =>
       acc.id === accountId ? { ...acc, monthly_contribution: numVal } : acc
     ));

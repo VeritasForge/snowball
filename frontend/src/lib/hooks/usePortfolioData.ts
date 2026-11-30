@@ -15,9 +15,9 @@ export const usePortfolioData = (options?: { onError?: (msg: string) => void }) 
   const isGuest = !isAuthenticated;
   const getAuthToken = useCallback(() => token ?? localStorage.getItem('access_token'), [token]);
 
-  const { accounts, setAccounts, isLoading, fetchAccounts, replaceAccount } = useAccounts(isGuest, options?.onError);
+  const { accounts, setAccounts, isLoading, fetchAccounts, replaceAccount, markMutation } = useAccounts(isGuest, options?.onError);
   const { addAsset, updateAsset, deleteAsset, updateCash, updateMonthlyContribution, fetchAssetInfo } = useAssetActions({
-    isGuest, getAuthToken, accounts, setAccounts, fetchAccounts,
+    isGuest, getAuthToken, accounts, setAccounts, fetchAccounts, markMutation,
   });
 
   // eslint-disable-next-line react-hooks/exhaustive-deps

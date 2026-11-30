@@ -110,9 +110,9 @@ describe('FutureProjection', () => {
       expect(screen.getByRole('heading', { name: '미래 자산 전망' })).toBeInTheDocument();
       expect(screen.getByText(/7\.0%/)).toBeInTheDocument();
       expect(screen.getByText(/최근 20\.1년 기준/)).toBeInTheDocument();
-      expect(screen.getByText('그냥 두면')).toBeInTheDocument();
-      expect(screen.getByText('매달 넣으면')).toBeInTheDocument();
-      expect(screen.getByText('차이')).toBeInTheDocument();
+      expect(screen.getByRole('columnheader', { name: '그냥 두면' })).toBeInTheDocument();
+      expect(screen.getByRole('columnheader', { name: '매달 넣으면' })).toBeInTheDocument();
+      expect(screen.getByRole('columnheader', { name: '차이' })).toBeInTheDocument();
       expect(screen.getByText('10년 뒤')).toBeInTheDocument();
       expect(screen.getByText('20년 뒤')).toBeInTheDocument();
       expect(screen.getByText('30년 뒤')).toBeInTheDocument();
@@ -129,7 +129,7 @@ describe('FutureProjection', () => {
       render(<FutureProjection account={makeAccount({ monthly_contribution: 0 })} onUpdateMonthlyContribution={vi.fn()} />);
       expect(screen.queryByText('매달 넣으면')).not.toBeInTheDocument();
       expect(screen.queryByText('차이')).not.toBeInTheDocument();
-      expect(screen.getByText('그냥 두면')).toBeInTheDocument();
+      expect(screen.getByRole('columnheader', { name: '그냥 두면' })).toBeInTheDocument();
       expect(screen.getByText('7,612만 원')).toBeInTheDocument();
       expect(screen.getAllByText(/지금 가치로 약/)).toHaveLength(3);
       expect(chartProps).toHaveBeenLastCalledWith(expect.objectContaining({ showContribution: false }));
@@ -179,6 +179,92 @@ describe('FutureProjection', () => {
       rerender(<FutureProjection account={{ ...account, monthly_contribution: 300_000 }} onUpdateMonthlyContribution={onUpdate} />);
       expect(mockUsePortfolioReturn.mock.calls.at(-1)![0]).toBe(firstArg);
       expect(firstArg).toBe(account.assets);
+    });
+  });
+
+  describe('계산 기간과 종목 이름', () => {
+    it('아랫줄 첫 줄에 계산 기간을 앞자리 0 없이 보이고, 보충 안내보다 앞에 둔다', () => {
+      ready(okResult({
+        period_start: '2005-01', period_end: '2025-11',
+        substitutions: [{ code: '360750', proxy_code: 'SPY', before_month: '2020-09' }],
+      }));
+      render(<FutureProjection account={makeAccount()} onUpdateMonthlyContribution={vi.fn()} />);
+      const period = screen.getByText('계산 기간: 2005년 1월 ~ 2025년 11월');
+      const substitution = screen.getByText('TIGER 미국S&P500의 2020년 9월 이전은 SPY로 보충했습니다');
+      expect(period.compareDocumentPosition(substitution) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByText(/최근 20\.1년 기준/)).toBeInTheDocument();
+    });
+
+    it('계좌의 종목코드에 공백·소문자가 있어도 서버 코드로 이름을 찾는다', () => {
+      const spy = { ...asset, id: 2, name: 'SPDR S&P500', code: ' spy ' };
+      ready(okResult({ status: 'price_not_found', annual_return: null, years: null, missing_codes: ['SPY'] }));
+      const { unmount } = render(
+        <FutureProjection account={makeAccount({ assets: [spy] })} onUpdateMonthlyContribution={vi.fn()} />,
+      );
+      expect(screen.getByText('SPDR S&P500의 과거 시세를 찾지 못해 전망을 계산할 수 없습니다')).toBeInTheDocument();
+      unmount();
+      ready(okResult({ substitutions: [{ code: '360750', proxy_code: 'SPY', before_month: '2020-09' }] }));
+      render(
+        <FutureProjection account={makeAccount({ assets: [{ ...asset, code: '360750 ' }] })} onUpdateMonthlyContribution={vi.fn()} />,
+      );
+      expect(screen.getByText('TIGER 미국S&P500의 2020년 9월 이전은 SPY로 보충했습니다')).toBeInTheDocument();
+    });
+
+    it('종목코드가 없는 자산이 섞여 있어도 이름을 찾는다', () => {
+      const noCode = { ...asset, id: 3, name: '현금성', code: undefined };
+      ready(okResult({ status: 'price_not_found', annual_return: null, years: null, missing_codes: ['360750'] }));
+      render(
+        <FutureProjection account={makeAccount({ assets: [noCode, asset] })} onUpdateMonthlyContribution={vi.fn()} />,
+      );
+      expect(screen.getByText('TIGER 미국S&P500의 과거 시세를 찾지 못해 전망을 계산할 수 없습니다')).toBeInTheDocument();
+    });
+  });
+
+  describe('접근성', () => {
+    it.each([
+      ['계산 중', () => mockUsePortfolioReturn.mockReturnValue({ phase: 'loading', result: null, retry: vi.fn() }), '전망을 계산하는 중…'],
+      ['목표 비중 없음', () => ready(okResult({ status: 'no_target_weight', annual_return: null, years: null })), '목표 비중을 입력하면 전망이 표시됩니다'],
+      ['시세 없음', () => ready(okResult({ status: 'price_not_found', annual_return: null, years: null, missing_codes: ['999999'] })), '999999의 과거 시세를 찾지 못해 전망을 계산할 수 없습니다'],
+      ['기간 부족', () => ready(okResult({ status: 'insufficient_history', annual_return: null, years: null })), '과거 데이터가 부족해 전망을 계산할 수 없습니다'],
+    ])('%s 안내는 status 영역에 있다', (_, arrange, text) => {
+      arrange();
+      render(<FutureProjection account={makeAccount()} onUpdateMonthlyContribution={vi.fn()} />);
+      expect(screen.getByRole('status')).toHaveTextContent(text);
+    });
+
+    it('자산이 없을 때의 안내도 status 영역에 있다', () => {
+      render(<FutureProjection account={makeAccount({ assets: [] })} onUpdateMonthlyContribution={vi.fn()} />);
+      expect(screen.getByRole('status')).toHaveTextContent('자산을 추가하면 전망이 표시됩니다');
+    });
+
+    it('오류 안내는 alert 영역에 있다', () => {
+      mockUsePortfolioReturn.mockReturnValue({ phase: 'error', result: null, retry: vi.fn() });
+      render(<FutureProjection account={makeAccount()} onUpdateMonthlyContribution={vi.fn()} />);
+      expect(screen.getByRole('alert')).toHaveTextContent('전망을 계산하지 못했습니다');
+    });
+
+    it('행 이름 열의 머리칸에 화면 낭독기용 "기간"이 있다', () => {
+      render(<FutureProjection account={makeAccount()} onUpdateMonthlyContribution={vi.fn()} />);
+      const first = screen.getAllByRole('columnheader')[0];
+      expect(first).toHaveTextContent('기간');
+      expect(screen.getByText('기간')).toHaveClass('sr-only');
+    });
+
+    it('범례 기호는 낭독하지 않고 낱말은 읽힌다', () => {
+      render(<FutureProjection account={makeAccount()} onUpdateMonthlyContribution={vi.fn()} />);
+      expect(screen.getByText('━')).toHaveAttribute('aria-hidden', 'true');
+      expect(screen.getByText('┄')).toHaveAttribute('aria-hidden', 'true');
+      expect(screen.getByText('━').parentElement).toHaveTextContent('매달 넣으면');
+      expect(screen.getByText('┄').parentElement).toHaveTextContent('그냥 두면');
+    });
+
+    it('표 칸은 값 중간에서 줄바꿈하지 않고, 표만 가로로 스크롤된다', () => {
+      render(<FutureProjection account={makeAccount()} onUpdateMonthlyContribution={vi.fn()} />);
+      expect(screen.getByRole('rowheader', { name: '10년 뒤' })).toHaveClass('whitespace-nowrap');
+      expect(screen.getByText('1,967만 원').closest('td')).toHaveClass('whitespace-nowrap');
+      expect(screen.getByText('1.05억 원').closest('td')).toHaveClass('whitespace-nowrap');
+      expect(screen.getByText('+8,553만 원').closest('td')).toHaveClass('whitespace-nowrap');
+      expect(screen.getByRole('table').parentElement).toHaveClass('overflow-x-auto');
     });
   });
 });

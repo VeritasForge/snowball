@@ -51,13 +51,18 @@ export function buildGrowthSeries(
   });
 }
 
-/** 원 / 만 원 / 억 원 단위로 줄여 쓴 금액 표기. */
+const withSeparators = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+/** 원 / 만 원 / 억 원 / 조 원 단위로 줄여 쓴 금액 표기 (억·조는 소수 둘째 자리까지). */
 export function formatKoreanAmount(amount: number): string {
   const won = Math.round(Math.abs(amount));
   const sign = amount < 0 && won > 0 ? '-' : '';
   if (won < 10_000) return `${sign}${won.toLocaleString('en-US')}원`;
   const man = Math.round(won / 10_000);
   if (man < 10_000) return `${sign}${man.toLocaleString('en-US')}만 원`;
+  // A value that rounds up to 10,000억 is shown as 1조, never as 10,000억.
   const eok = Number((won / 100_000_000).toFixed(2));
-  return `${sign}${eok}억 원`;
+  if (eok < 10_000) return `${sign}${withSeparators(eok)}억 원`;
+  const jo = Number((won / 1_000_000_000_000).toFixed(2));
+  return `${sign}${withSeparators(jo)}조 원`;
 }

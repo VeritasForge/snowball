@@ -45,6 +45,7 @@ const makeAsset = (overrides = {}) => ({
 describe('useAssetActions', () => {
   let setAccounts: ReturnType<typeof vi.fn>;
   let fetchAccounts: ReturnType<typeof vi.fn>;
+  let markMutation: ReturnType<typeof vi.fn>;
   let accounts: Account[];
 
   beforeEach(() => {
@@ -56,12 +57,13 @@ describe('useAssetActions', () => {
     accounts = [makeAccount({ assets: [makeAsset()] })];
     setAccounts = vi.fn();
     fetchAccounts = vi.fn().mockResolvedValue(undefined);
+    markMutation = vi.fn();
   });
 
   const renderActions = (isGuest: boolean, token: string | null = null) => {
     const getAuthToken = vi.fn().mockReturnValue(token);
     return renderHook(() =>
-      useAssetActions({ isGuest, getAuthToken, accounts, setAccounts, fetchAccounts })
+      useAssetActions({ isGuest, getAuthToken, accounts, setAccounts, fetchAccounts, markMutation })
     );
   };
 
@@ -526,6 +528,50 @@ describe('useAssetActions', () => {
     await act(async () => {
       await expect(result.current.updateMonthlyContribution(1, 100)).resolves.not.toThrow();
     });
+  });
+
+  test.each([[''], ['   ']])('[Boundary] updateMonthlyContribution(%j)는 0으로 지운다 (상태·PATCH)', async (val) => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: true });
+    accounts = [makeAccount({ monthly_contribution: 500000 })];
+    const { result } = renderActions(false, 'valid-token');
+    await act(async () => {
+      await result.current.updateMonthlyContribution(1, val);
+    });
+    const updater = setAccounts.mock.calls[0][0] as (prev: Account[]) => Account[];
+    expect(updater(accounts)[0].monthly_contribution).toBe(0);
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/accounts/1'),
+      expect.objectContaining({ method: 'PATCH', body: '{"monthly_contribution":0}' }),
+    );
+  });
+
+  test('[Boundary] isGuest=true: updateMonthlyContribution("")은 store를 0으로 지운다', async () => {
+    usePortfolioStore.getState().setMonthlyContribution(500000);
+    const { result } = renderActions(true);
+    await act(async () => {
+      await result.current.updateMonthlyContribution(1, '');
+    });
+    expect(usePortfolioStore.getState().monthlyContribution).toBe(0);
+  });
+
+  test('[Happy] updateMonthlyContribution은 변경을 표시해 진행 중인 폴링 결과를 버리게 한다', async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: true });
+    const { result } = renderActions(false, 'valid-token');
+    await act(async () => {
+      await result.current.updateMonthlyContribution(1, 300000);
+    });
+    expect(markMutation).toHaveBeenCalledTimes(1);
+    expect(markMutation.mock.invocationCallOrder[0]).toBeLessThan(setAccounts.mock.invocationCallOrder[0]);
+  });
+
+  test('[Boundary] 무시되는 입력과 updateCash는 변경을 표시하지 않는다', async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: true });
+    const { result } = renderActions(false, 'valid-token');
+    await act(async () => {
+      await result.current.updateMonthlyContribution(1, 'abc');
+      await result.current.updateCash(1, 100);
+    });
+    expect(markMutation).not.toHaveBeenCalled();
   });
 
   // ---- fetchAssetInfo ----

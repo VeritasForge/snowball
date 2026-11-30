@@ -20,6 +20,12 @@ interface LabelProps {
 
 const LAST_YEAR = HORIZONS[HORIZONS.length - 1];
 
+// About 7px per character at fontSize 11 plus room for the tick mark; never narrower than 72px.
+const yAxisWidth = (series: GrowthPoint[]) => {
+  const top = Math.max(0, ...series.map((p) => Math.max(p.lump, p.withContribution)));
+  return Math.max(72, 12 + 7 * formatKoreanAmount(top).length);
+};
+
 // The last label grows leftward from its point so it is never cut off at the right edge.
 const renderHorizonLabel = ({ x = 0, y = 0, value = 0, index = 0 }: LabelProps) =>
   (HORIZONS as readonly number[]).includes(index) ? (
@@ -34,6 +40,7 @@ export function ProjectionChart({ series, showContribution }: ProjectionChartPro
     () => series.map((p) => ({ ...p, gap: p.withContribution - p.lump })),
     [series],
   );
+  const yWidth = useMemo(() => yAxisWidth(series), [series]);
 
   return (
     <div role="img" aria-label="30년 자산 성장 그래프" className="h-[280px] w-full text-foreground">
@@ -45,7 +52,7 @@ export function ProjectionChart({ series, showContribution }: ProjectionChartPro
             stroke="var(--muted)" tick={{ fill: 'var(--muted)', fontSize: 11 }}
           />
           <YAxis
-            width={72} tickFormatter={formatKoreanAmount}
+            width={yWidth} tickFormatter={formatKoreanAmount}
             stroke="var(--muted)" tick={{ fill: 'var(--muted)', fontSize: 11 }}
           />
           <Tooltip

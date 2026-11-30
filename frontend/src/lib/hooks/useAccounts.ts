@@ -37,7 +37,7 @@ export function useAccounts(isGuest: boolean, onError?: (msg: string) => void) {
   const [isLoading, setIsLoading] = useState(true);
 
   const abortRef = useRef<AbortController | null>(null);
-  // Monotonic mutation counter. replaceAccount() bumps it; fetchAccounts
+  // Monotonic mutation counter. markMutation() bumps it; fetchAccounts
   // captures it at start and discards its result if a mutation landed while
   // the request was in flight (prevents a stale poll clobbering a fresh
   // preset-apply result — abortRef can't help since replaceAccount issues
@@ -110,14 +110,19 @@ export function useAccounts(isGuest: boolean, onError?: (msg: string) => void) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isGuest]); // storeAssets/storeCash/onError는 ref로 읽어 deps에서 의도적으로 제외
 
-  // Replace one account in place (e.g. after a preset apply returns the
-  // recomputed account) without a refetch. Bumps lastMutationRef so any
-  // in-flight poll discards its now-stale snapshot. Functional setState
-  // keeps the callback stable across renders.
-  const replaceAccount = useCallback((account: Account): void => {
+  // Call before an optimistic local change: any poll already in flight then
+  // discards its now-stale snapshot instead of overwriting the change.
+  const markMutation = useCallback((): void => {
     lastMutationRef.current += 1;
-    setAccounts(prev => prev.map(acc => (acc.id === account.id ? account : acc)));
   }, []);
 
-  return { accounts, setAccounts, isLoading, fetchAccounts, replaceAccount };
+  // Replace one account in place (e.g. after a preset apply returns the
+  // recomputed account) without a refetch. Functional setState keeps the
+  // callback stable across renders.
+  const replaceAccount = useCallback((account: Account): void => {
+    markMutation();
+    setAccounts(prev => prev.map(acc => (acc.id === account.id ? account : acc)));
+  }, [markMutation]);
+
+  return { accounts, setAccounts, isLoading, fetchAccounts, replaceAccount, markMutation };
 }

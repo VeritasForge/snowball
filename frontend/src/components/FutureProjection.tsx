@@ -17,10 +17,18 @@ const CARD = 'bg-card rounded-lg shadow-sm p-5 border border-border';
 const WARNING = 'text-xs text-warning border border-warning/50 rounded px-2 py-1';
 
 function Message({ children }: { children: React.ReactNode }) {
-  return <p className="text-muted text-sm py-6 text-center">{children}</p>;
+  return <p role="status" className="text-muted text-sm py-6 text-center">{children}</p>;
 }
 
-type ReadyResult = PortfolioReturn & { annual_return: number; years: number };
+/** "2005-01" → "2005년 1월" */
+const monthLabel = (month: string) => {
+  const [year, mon] = month.split('-').map(Number);
+  return `${year}년 ${mon}월`;
+};
+
+type ReadyPeriod = { period_start: string; period_end: string };
+
+type ReadyResult = PortfolioReturn & ReadyPeriod & { annual_return: number; years: number };
 
 function ProjectionTable({ start, annualReturn, monthly }: { start: number; annualReturn: number; monthly: number }) {
   const withContribution = monthly > 0;
@@ -28,7 +36,7 @@ function ProjectionTable({ start, annualReturn, monthly }: { start: number; annu
     <table className="w-full text-sm font-mono tabular-nums">
       <thead>
         <tr className="text-muted text-xs">
-          <th className="text-left font-medium pb-2" />
+          <th className="text-left font-medium pb-2"><span className="sr-only">기간</span></th>
           <th className="text-right font-medium pb-2">그냥 두면</th>
           {withContribution && <th className="text-right font-medium pb-2">매달 넣으면</th>}
           {withContribution && <th className="text-right font-medium pb-2">차이</th>}
@@ -40,18 +48,18 @@ function ProjectionTable({ start, annualReturn, monthly }: { start: number; annu
           const shown = withContribution ? p.withContribution : p.lump;
           return (
             <tr key={years} className="border-t border-border align-top">
-              <th scope="row" className="text-left font-medium py-3 text-foreground">{years}년 뒤</th>
-              <td className="text-right py-3">
+              <th scope="row" className="text-left font-medium py-3 text-foreground whitespace-nowrap">{years}년 뒤</th>
+              <td className="text-right py-3 whitespace-nowrap">
                 <div>{formatKoreanAmount(p.lump)}</div>
                 {!withContribution && <PresentValue amount={shown} years={years} />}
               </td>
               {withContribution && (
-                <td className="text-right py-3">
+                <td className="text-right py-3 whitespace-nowrap">
                   <div className="text-base font-bold text-accent">{formatKoreanAmount(p.withContribution)}</div>
                   <PresentValue amount={p.withContribution} years={years} />
                 </td>
               )}
-              {withContribution && <td className="text-right py-3">+{formatKoreanAmount(p.difference)}</td>}
+              {withContribution && <td className="text-right py-3 whitespace-nowrap">+{formatKoreanAmount(p.difference)}</td>}
             </tr>
           );
         })}
@@ -67,7 +75,8 @@ function PresentValue({ amount, years }: { amount: number; years: number }) {
 export function FutureProjection({ account, onUpdateMonthlyContribution }: FutureProjectionProps) {
   // Only holdings feed the return request; the contribution must never trigger one.
   const { phase, result, retry } = usePortfolioReturn(account.assets);
-  const nameOf = (code: string) => account.assets.find((a) => a.code === code)?.name ?? code;
+  // The server returns trimmed, upper-cased codes.
+  const nameOf = (code: string) => account.assets.find((a) => a.code?.trim().toUpperCase() === code)?.name ?? code;
 
   const ok = phase === 'ready' && result?.status === 'ok' ? (result as ReadyResult) : null;
   const monthly = account.monthly_contribution;
@@ -82,7 +91,7 @@ export function FutureProjection({ account, onUpdateMonthlyContribution }: Futur
     if (phase === 'error') {
       return (
         <div className="py-6 text-center">
-          <p className="text-muted text-sm mb-3">전망을 계산하지 못했습니다</p>
+          <p role="alert" className="text-muted text-sm mb-3">전망을 계산하지 못했습니다</p>
           <button onClick={retry} className="px-3 py-1.5 rounded border border-border text-sm hover:bg-secondary">다시 시도</button>
         </div>
       );
@@ -110,8 +119,8 @@ export function FutureProjection({ account, onUpdateMonthlyContribution }: Futur
           <div className="flex-1 min-w-0">
             <ProjectionChart series={series} showContribution={monthly > 0} />
             <p className="flex gap-4 text-xs text-muted mt-1 justify-center">
-              {monthly > 0 && <span className="text-accent">{'━ 매달 넣으면'}</span>}
-              <span>{'┄ 그냥 두면'}</span>
+              {monthly > 0 && <span className="text-accent"><span aria-hidden="true">━</span> 매달 넣으면</span>}
+              <span><span aria-hidden="true">┄</span> 그냥 두면</span>
             </p>
           </div>
           <div className="lg:w-[420px] shrink-0 overflow-x-auto">
@@ -119,10 +128,10 @@ export function FutureProjection({ account, onUpdateMonthlyContribution }: Futur
           </div>
         </div>
         <div className="mt-4 text-xs text-muted space-y-1">
-          {ok.substitutions.map((s) => {
-            const [year, month] = s.before_month.split('-').map(Number);
-            return <p key={s.code}>{nameOf(s.code)}의 {year}년 {month}월 이전은 {s.proxy_code}로 보충했습니다</p>;
-          })}
+          <p>계산 기간: {monthLabel(ok.period_start)} ~ {monthLabel(ok.period_end)}</p>
+          {ok.substitutions.map((s) => (
+            <p key={s.code}>{nameOf(s.code)}의 {monthLabel(s.before_month)} 이전은 {s.proxy_code}로 보충했습니다</p>
+          ))}
           <p>과거 수익률은 미래 수익을 보장하지 않습니다</p>
         </div>
       </>

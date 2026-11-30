@@ -11,6 +11,12 @@ interface RequestItem {
   weight: number;
 }
 
+// Built locally: with no weighted row there is nothing to ask the server.
+const NO_TARGET_WEIGHT: PortfolioReturn = {
+  status: 'no_target_weight', annual_return: null, period_start: null, period_end: null,
+  years: null, substitutions: [], missing_codes: [],
+};
+
 interface Settled {
   requestKey: string;
   phase: 'ready' | 'error';
@@ -20,12 +26,14 @@ interface Settled {
 export function usePortfolioReturn(
   assets: Pick<Asset, 'code' | 'target_weight'>[],
 ): { phase: ReturnPhase; result: PortfolioReturn | null; retry: () => void } {
-  // Only codes and target weights decide whether to re-request; prices and
-  // quantities change every refresh and must not produce a new key.
+  // Only codes and target weights of weighted rows decide whether to re-request;
+  // prices and quantities change every refresh and must not produce a new key.
   const itemsKey = useMemo(
     () =>
       JSON.stringify(
-        assets.map((a): RequestItem => ({ code: a.code || null, weight: a.target_weight })),
+        assets
+          .filter((a) => a.target_weight > 0)
+          .map((a): RequestItem => ({ code: a.code || null, weight: a.target_weight })),
       ),
     [assets],
   );
@@ -34,11 +42,14 @@ export function usePortfolioReturn(
   const lastSentKeyRef = useRef<string | null>(null);
 
   const requestKey = `${attempt}:${itemsKey}`;
-  const isEmpty = itemsKey === '[]';
+  const hasAssets = assets.length > 0;
+  const nothingToSend = itemsKey === '[]';
 
   useEffect(() => {
-    if (isEmpty) {
-      lastSentKeyRef.current = null;
+    if (nothingToSend) {
+      // Only an emptied list makes the next request immediate; clearing every
+      // weight keeps the pause so typing a new weight is sent once.
+      if (!hasAssets) lastSentKeyRef.current = null;
       return;
     }
     const controller = new AbortController();
@@ -72,11 +83,12 @@ export function usePortfolioReturn(
       clearTimeout(timer);
       controller.abort();
     };
-  }, [itemsKey, requestKey, isEmpty]);
+  }, [itemsKey, requestKey, nothingToSend, hasAssets]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
-  if (isEmpty) return { phase: 'idle', result: null, retry };
+  if (!hasAssets) return { phase: 'idle', result: null, retry };
+  if (nothingToSend) return { phase: 'ready', result: NO_TARGET_WEIGHT, retry };
   if (settled?.requestKey !== requestKey) return { phase: 'loading', result: null, retry };
   return { phase: settled.phase, result: settled.result, retry };
 }

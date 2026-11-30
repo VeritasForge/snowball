@@ -239,4 +239,68 @@ describe('usePortfolioReturn', () => {
     expect(global.fetch).toHaveBeenCalledTimes(2);
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
   });
+
+  it('목표 비중이 0인 행은 본문과 요청 키에서 뺀다', async () => {
+    global.fetch = vi.fn().mockResolvedValue(okResponse(0.05));
+    const { rerender } = renderHook(
+      ({ assets }) => usePortfolioReturn(assets),
+      { initialProps: { assets: assetsOf({ code: 'A', target_weight: 60 }, { code: 'B', target_weight: 0 }) } },
+    );
+    const body = JSON.parse(vi.mocked(global.fetch).mock.calls[0][1]?.body as string);
+    expect(body).toEqual({ items: [{ code: 'A', weight: 60 }] });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+
+    rerender({ assets: assetsOf({ code: 'A', target_weight: 60 }, { code: 'C', target_weight: 0 }) });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('자산은 있는데 비중이 모두 0 → fetch 없이 no_target_weight 결과로 ready', async () => {
+    global.fetch = vi.fn();
+    const { result } = renderHook(() =>
+      usePortfolioReturn(assetsOf({ code: 'A', target_weight: 0 }, { target_weight: 0 })),
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(result.current.phase).toBe('ready');
+    expect(result.current.result).toEqual({
+      status: 'no_target_weight', annual_return: null, period_start: null, period_end: null,
+      years: null, substitutions: [], missing_codes: [],
+    });
+  });
+
+  it('비중을 모두 0으로 바꾸면 진행 중 요청을 취소하고 no_target_weight, 다시 넣으면 잠시 뒤 요청', async () => {
+    global.fetch = vi.fn().mockReturnValueOnce(new Promise(() => {})).mockResolvedValue(okResponse(0.05));
+    const { result, rerender } = renderHook(
+      ({ w }) => usePortfolioReturn(assetsOf({ code: 'A', target_weight: w })),
+      { initialProps: { w: 10 } },
+    );
+    const firstSignal = vi.mocked(global.fetch).mock.calls[0][1]?.signal as AbortSignal;
+    rerender({ w: 0 });
+    expect(firstSignal.aborted).toBe(true);
+    expect(result.current.phase).toBe('ready');
+    expect(result.current.result?.status).toBe('no_target_weight');
+
+    rerender({ w: 5 });
+    await act(async () => { await vi.advanceTimersByTimeAsync(499); });
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('ready 뒤 비중을 바꾸면 500ms 기다리는 동안 result는 null, phase는 loading', async () => {
+    global.fetch = vi.fn().mockResolvedValue(okResponse(0.05));
+    const { result, rerender } = renderHook(
+      ({ w }) => usePortfolioReturn(assetsOf({ code: 'A', target_weight: w })),
+      { initialProps: { w: 10 } },
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(result.current.phase).toBe('ready');
+
+    rerender({ w: 20 });
+    await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+    expect(result.current.phase).toBe('loading');
+    expect(result.current.result).toBeNull();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
 });

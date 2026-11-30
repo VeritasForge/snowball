@@ -12,7 +12,9 @@ vi.mock('recharts', () => ({
   ComposedChart: ({ children }: Kids) => <div data-testid="chart">{children}</div>,
   CartesianGrid: () => null,
   XAxis: ({ tickFormatter }: { tickFormatter: Fmt }) => <div data-testid="x-axis">{tickFormatter(0)}|{tickFormatter(10)}</div>,
-  YAxis: ({ tickFormatter }: { tickFormatter: Fmt }) => <div data-testid="y-axis">{tickFormatter(100_000_000)}</div>,
+  YAxis: ({ tickFormatter, width }: { tickFormatter: Fmt; width: number }) => (
+    <div data-testid="y-axis" data-width={width}>{tickFormatter(100_000_000)}|{tickFormatter(85_000_000)}</div>
+  ),
   Tooltip: ({ formatter, labelFormatter }: { formatter: Fmt; labelFormatter: Fmt }) => (
     <div data-testid="tooltip">{formatter(5_000_000)}|{labelFormatter(0)}|{labelFormatter(3)}</div>
   ),
@@ -71,7 +73,21 @@ describe('ProjectionChart', () => {
   it('축과 툴팁은 한국어 표기를 쓴다', () => {
     render(<ProjectionChart series={series} showContribution />);
     expect(screen.getByTestId('x-axis')).toHaveTextContent('지금|10년');
-    expect(screen.getByTestId('y-axis')).toHaveTextContent('1억 원');
+    expect(screen.getByTestId('y-axis')).toHaveTextContent('1억 원|8,500만 원');
     expect(screen.getByTestId('tooltip')).toHaveTextContent('500만 원|지금|3년 뒤');
+  });
+
+  it('세로축 폭은 가장 큰 금액 표기가 들어가도록 넓어진다', () => {
+    const yWidth = (start: number) => {
+      const { unmount } = render(
+        <ProjectionChart series={buildGrowthSeries(start, 0.07, 0)} showContribution={false} />,
+      );
+      const width = Number(screen.getByTestId('y-axis').getAttribute('data-width'));
+      unmount();
+      return width;
+    };
+    expect(yWidth(10_000_000)).toBe(72);
+    // 30년 뒤 약 1,522조 원 → "1,522.34조 원"(11자)
+    expect(yWidth(200_000_000_000_000)).toBeGreaterThanOrEqual(12 + 7 * 11);
   });
 });
