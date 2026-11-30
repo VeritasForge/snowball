@@ -529,7 +529,7 @@ class CalculatePortfolioReturnUseCase:
    - 조회 기록이 `found=False`이고 `fetched_at`이 24시간 이내면 "없는 종목"으로 친다.
    - 그 밖에는 외부에서 받는다. 받으면 `replace`, `PriceHistoryNotFound`면 `mark_not_found` 후 "없는 종목".
 4. 종목코드가 있는 항목마다: 달러 종목이면 환율(`FX_CODE`도 3번 방식으로 불러온다)로 원화 환산 → 월 수익률. 대응표에 있으면 보충 종목의 가격(`fx_exposed`가 `True`면 원화 환산, `False`면 그대로)으로 월 수익률을 구해 `splice_returns`. 보충 종목이 "없는 종목"이면 보충 없이 진행한다.
-5. 환율이 "없는 종목"으로 나오면 `PriceHistoryUnavailable`을 던진다(종목 탓이 아니라 시스템 문제다).
+5. 환율은 "없는 종목"으로 기억하지 않는다. 외부가 환율을 "없음"으로 답하면 `mark_not_found`를 부르지 않고 바로 `PriceHistoryUnavailable`을 던지며, 저장된 "없음" 기록도 무시하고 다시 묻는다(종목 탓이 아니라 시스템 문제이고, 한 번의 빈 응답이 달러 종목 전체를 24시간 막으면 안 된다). 성공한 환율 조회는 다른 종목처럼 저장해 재사용한다.
 6. "없는 종목"이 하나라도 있으면 `PRICE_NOT_FOUND`와 `missing_codes`(입력 순서, 중복 없이).
 7. `calculate_annual_return` 결과가 `None`이거나 `months < MIN_MONTHS`면 `INSUFFICIENT_HISTORY`.
 8. 그 밖에는 `OK`: `annual_return=rate`, `period_start/end`, `years=months/12`. `substitutions`에는 `before_month > period_start`인 것만 담는다(계산 기간 안에서 실제로 쓰인 보충만).
