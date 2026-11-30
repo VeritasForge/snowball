@@ -16,7 +16,7 @@ export const usePortfolioData = (options?: { onError?: (msg: string) => void }) 
   const getAuthToken = useCallback(() => token ?? localStorage.getItem('access_token'), [token]);
 
   const { accounts, setAccounts, isLoading, fetchAccounts, replaceAccount } = useAccounts(isGuest, options?.onError);
-  const { addAsset, updateAsset, deleteAsset, updateCash, fetchAssetInfo } = useAssetActions({
+  const { addAsset, updateAsset, deleteAsset, updateCash, updateMonthlyContribution, fetchAssetInfo } = useAssetActions({
     isGuest, getAuthToken, accounts, setAccounts, fetchAccounts,
   });
 
@@ -26,7 +26,8 @@ export const usePortfolioData = (options?: { onError?: (msg: string) => void }) 
   // Guest mode: refetch when store changes
   const storeAssets = usePortfolioStore(state => state.assets);
   const storeCash = usePortfolioStore(state => state.cash);
-  useEffect(() => { if (isGuest) fetchAccounts(); }, [storeAssets, storeCash, isGuest]);
+  const storeMonthlyContribution = usePortfolioStore(state => state.monthlyContribution);
+  useEffect(() => { if (isGuest) fetchAccounts(); }, [storeAssets, storeCash, storeMonthlyContribution, isGuest]);
 
   const createAccount = async (name: string) => {
     if (isGuest) return { success: false, message: '게스트 모드에서는 계좌를 추가할 수 없습니다.' };
@@ -72,7 +73,7 @@ export const usePortfolioData = (options?: { onError?: (msg: string) => void }) 
 
   return {
     accounts, fetchAccounts, replaceAccount, isGuest, isLoading,
-    addAsset, updateAsset, deleteAsset, updateCash, fetchAssetInfo,
+    addAsset, updateAsset, deleteAsset, updateCash, updateMonthlyContribution, fetchAssetInfo,
     createAccount, updateAccountName, deleteAccount,
   };
 };

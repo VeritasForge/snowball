@@ -26,6 +26,7 @@ const mockAccount: Account = {
   name: 'Mock Account',
   assets: [] as Asset[],
   cash: 0,
+  monthly_contribution: 0,
   total_asset_value: 0,
   total_invested_value: 0,
   total_pl_amount: 0,

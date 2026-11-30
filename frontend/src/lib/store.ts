@@ -17,10 +17,12 @@ export type TradeResult = { success: true } | { success: false; message: string 
 interface PortfolioState {
   assets: Asset[];
   cash: number;
+  monthlyContribution: number;
   addAsset: (asset: Omit<Asset, 'id'> & { id?: number }) => void;
   updateAsset: (id: number, asset: Partial<Asset>) => void;
   removeAsset: (id: number) => void;
   setCash: (amount: number) => void;
+  setMonthlyContribution: (amount: number) => void;
   /** 게스트 모의 체결. 백엔드 ExecuteTradeUseCase 와 같은 규칙을 브라우저 저장소에 적용한다. */
   executeTrade: (id: number, actionQuantity: number, price: number) => TradeResult;
   reset: () => void;
@@ -31,6 +33,7 @@ export const usePortfolioStore = create<PortfolioState>()(
     (set, get) => ({
       assets: [],
       cash: 0,
+      monthlyContribution: 0,
       addAsset: (asset) => set((state) => ({ 
         assets: [...state.assets, { ...asset, id: asset.id || Date.now() }] 
       })),
@@ -41,6 +44,7 @@ export const usePortfolioStore = create<PortfolioState>()(
         assets: state.assets.filter((a) => a.id !== id)
       })),
       setCash: (amount) => set({ cash: amount }),
+      setMonthlyContribution: (amount) => set({ monthlyContribution: amount }),
       executeTrade: (id, actionQuantity, price) => {
         const { assets, cash } = get();
         const asset = assets.find((a) => a.id === id);
@@ -68,7 +72,7 @@ export const usePortfolioStore = create<PortfolioState>()(
         });
         return { success: true };
       },
-      reset: () => set({ assets: [], cash: 0 })
+      reset: () => set({ assets: [], cash: 0, monthlyContribution: 0 })
     }),
     {
       name: 'portfolio-storage',

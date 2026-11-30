@@ -25,6 +25,7 @@ export interface Account {
   id: number;
   name: string;
   cash: number;
+  monthly_contribution: number;
   assets: Asset[];
 
   // Computed Summary

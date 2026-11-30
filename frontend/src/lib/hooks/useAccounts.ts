@@ -31,6 +31,7 @@ const calculateAsset = (asset: StoreAsset, totalValue: number): Asset => {
 export function useAccounts(isGuest: boolean, onError?: (msg: string) => void) {
   const storeAssets = usePortfolioStore(state => state.assets);
   const storeCash = usePortfolioStore(state => state.cash);
+  const storeMonthlyContribution = usePortfolioStore(state => state.monthlyContribution);
 
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -45,10 +46,12 @@ export function useAccounts(isGuest: boolean, onError?: (msg: string) => void) {
   // storeAssets/storeCash/onError를 ref로 포워딩: fetchAccounts deps에서 제외하여 polling interval 안정화
   const storeAssetsRef = useRef(storeAssets);
   const storeCashRef = useRef(storeCash);
+  const storeMonthlyContributionRef = useRef(storeMonthlyContribution);
   const onErrorRef = useRef(onError);
   useEffect(() => {
     storeAssetsRef.current = storeAssets;
     storeCashRef.current = storeCash;
+    storeMonthlyContributionRef.current = storeMonthlyContribution;
     onErrorRef.current = onError;
   });
 
@@ -62,6 +65,7 @@ export function useAccounts(isGuest: boolean, onError?: (msg: string) => void) {
       if (isGuest) {
         const assets = storeAssetsRef.current;
         const cash = storeCashRef.current;
+        const monthlyContribution = storeMonthlyContributionRef.current;
         const totalAssets = assets.reduce((sum, a) => sum + a.currentPrice * a.quantity, 0);
         const totalValue = totalAssets + cash;
         const guestAssets = assets.map(a => calculateAsset(a, totalValue));
@@ -69,6 +73,7 @@ export function useAccounts(isGuest: boolean, onError?: (msg: string) => void) {
         const totalPl = totalAssets - totalInvested;
         const guestAccount: Account = {
           id: -1, name: '게스트 포트폴리오', cash,
+          monthly_contribution: monthlyContribution,
           assets: guestAssets, total_asset_value: totalValue,
           total_invested_value: totalInvested, total_pl_amount: totalPl,
           total_pl_rate: totalInvested > 0 ? (totalPl / totalInvested) * 100 : 0,

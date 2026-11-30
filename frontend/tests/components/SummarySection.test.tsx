@@ -7,6 +7,7 @@ const mockAccount: Account = {
   id: 1,
   name: '테스트 계좌',
   cash: 500000,
+  monthly_contribution: 0,
   assets: [],
   total_asset_value: 1500000,
   total_invested_value: 1000000,

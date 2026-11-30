@@ -20,7 +20,7 @@ function asset(over: Partial<Asset> & { id: number; name: string }): Asset {
 
 function makeAccount(over: Partial<Account> = {}): Account {
   return {
-    id: 1, name: "ISA", cash: 0, assets: [],
+    id: 1, name: "ISA", cash: 0, monthly_contribution: 0, assets: [],
     total_asset_value: 0, total_invested_value: 0, total_pl_amount: 0, total_pl_rate: 0,
     ...over,
   };

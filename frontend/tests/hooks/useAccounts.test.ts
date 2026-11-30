@@ -158,6 +158,13 @@ describe('useAccounts — 폴링 깜빡임 수정', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  test('[Happy] isGuest=true 시 게스트 계좌의 monthly_contribution은 store 값이다', async () => {
+    usePortfolioStore.setState({ monthlyContribution: 300000 });
+    const { result } = renderHook(() => useAccounts(true));
+    await act(async () => { await result.current.fetchAccounts(); });
+    expect(result.current.accounts[0].monthly_contribution).toBe(300000);
+  });
+
   // [Boundary] isGuest=true + 빈 store → 0값 게스트 계좌 (crash 없음)
   test('[Boundary] isGuest=true + 빈 store → 0값 게스트 계좌 정상 반환', async () => {
     // Given: 게스트 모드, store 비어있음 (beforeEach에서 reset됨)

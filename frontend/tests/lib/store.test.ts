@@ -101,4 +101,25 @@ describe('usePortfolioStore', () => {
     expect(usePortfolioStore.getState().assets).toHaveLength(1);
     expect(usePortfolioStore.getState().assets[0].name).toBe('애플');
   });
+
+  test('[Happy] monthlyContribution 기본값은 0이다', () => {
+    expect(usePortfolioStore.getState().monthlyContribution).toBe(0);
+  });
+
+  test('[Happy] setMonthlyContribution이 값을 바꾸고 reset이 0으로 되돌린다', () => {
+    usePortfolioStore.getState().setMonthlyContribution(500000);
+    expect(usePortfolioStore.getState().monthlyContribution).toBe(500000);
+    usePortfolioStore.getState().reset();
+    expect(usePortfolioStore.getState().monthlyContribution).toBe(0);
+  });
+
+  test('[Boundary] monthlyContribution 없는 예전 저장 데이터도 0으로 복원된다', async () => {
+    localStorage.setItem(
+      'portfolio-storage',
+      '{"state":{"assets":[],"cash":1000},"version":0}',
+    );
+    await usePortfolioStore.persist.rehydrate();
+    expect(usePortfolioStore.getState().monthlyContribution).toBe(0);
+    expect(usePortfolioStore.getState().cash).toBe(1000);
+  });
 });

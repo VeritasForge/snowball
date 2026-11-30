@@ -11,6 +11,7 @@ const makeAccount = (overrides: Partial<Account> = {}): Account => ({
   id: 1,
   name: '테스트 계좌',
   cash: 100000,
+  monthly_contribution: 0,
   assets: [],
   total_asset_value: 100000,
   total_invested_value: 0,
@@ -462,6 +463,68 @@ describe('useAssetActions', () => {
     const { result } = renderActions(false, 'valid-token');
     await act(async () => {
       await expect(result.current.updateCash(1, 100)).resolves.not.toThrow();
+    });
+  });
+
+  // ---- updateMonthlyContribution ----
+  test('[Happy] isGuest=false: updateMonthlyContribution이 상태를 바꾸고 PATCH를 한 번 보낸다', async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: true });
+    const { result } = renderActions(false, 'valid-token');
+    await act(async () => {
+      await result.current.updateMonthlyContribution(1, '500,000');
+    });
+    const updater = setAccounts.mock.calls[0][0] as (prev: Account[]) => Account[];
+    const next = updater(accounts);
+    expect(next[0].monthly_contribution).toBe(500000);
+    expect(next[0].assets).toEqual(accounts[0].assets);
+    expect(next[0].total_asset_value).toBe(accounts[0].total_asset_value);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/accounts/1'),
+      expect.objectContaining({
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer valid-token' },
+        body: '{"monthly_contribution":500000}',
+      })
+    );
+  });
+
+  test('[Boundary] updateMonthlyContribution: 다른 id 계좌는 그대로 둔다', async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: true });
+    const { result } = renderActions(false, 'valid-token');
+    await act(async () => {
+      await result.current.updateMonthlyContribution(2, 100);
+    });
+    const updater = setAccounts.mock.calls[0][0] as (prev: Account[]) => Account[];
+    expect(updater(accounts)[0]).toBe(accounts[0]);
+  });
+
+  test('[Happy] isGuest=true: updateMonthlyContribution이 store만 바꾸고 fetch는 부르지 않는다', async () => {
+    global.fetch = vi.fn();
+    const { result } = renderActions(true);
+    await act(async () => {
+      await result.current.updateMonthlyContribution(1, 700000);
+    });
+    expect(usePortfolioStore.getState().monthlyContribution).toBe(700000);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  test.each([['abc'], [-1]])('[Boundary] updateMonthlyContribution(%s)는 아무것도 하지 않는다', async (val) => {
+    global.fetch = vi.fn();
+    const { result } = renderActions(false, 'valid-token');
+    await act(async () => {
+      await result.current.updateMonthlyContribution(1, val);
+    });
+    expect(setAccounts).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(usePortfolioStore.getState().monthlyContribution).toBe(0);
+  });
+
+  test('[Error] updateMonthlyContribution: fetch 실패해도 예외가 나오지 않는다', async () => {
+    global.fetch = vi.fn().mockRejectedValue(new Error('Network error'));
+    const { result } = renderActions(false, 'valid-token');
+    await act(async () => {
+      await expect(result.current.updateMonthlyContribution(1, 100)).resolves.not.toThrow();
     });
   });
 

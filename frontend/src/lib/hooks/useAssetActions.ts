@@ -19,6 +19,7 @@ export function useAssetActions({ isGuest, getAuthToken, accounts, setAccounts, 
   const storeUpdateAsset = usePortfolioStore(state => state.updateAsset);
   const storeRemoveAsset = usePortfolioStore(state => state.removeAsset);
   const storeSetCash = usePortfolioStore(state => state.setCash);
+  const storeSetMonthlyContribution = usePortfolioStore(state => state.setMonthlyContribution);
 
   const addAsset = async (accountId: number, asset: Partial<StoreAsset>) => {
     if (isGuest) {
@@ -128,6 +129,22 @@ export function useAssetActions({ isGuest, getAuthToken, accounts, setAccounts, 
     } catch (e) { console.error(e); }
   };
 
+  const updateMonthlyContribution = async (accountId: number, val: string | number) => {
+    const numVal = typeof val === 'string' ? parseFloat(val.replace(/,/g, '')) : val;
+    if (isNaN(numVal) || numVal < 0) return;
+    setAccounts(prev => prev.map(acc =>
+      acc.id === accountId ? { ...acc, monthly_contribution: numVal } : acc
+    ));
+    if (isGuest) { storeSetMonthlyContribution(numVal); return; }
+    try {
+      await fetch(`${API_URL}/accounts/${accountId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getAuthToken()}` },
+        body: JSON.stringify({ monthly_contribution: numVal }),
+      });
+    } catch (e) { console.error(e); }
+  };
+
   const fetchAssetInfo = async (id: number, code: string) => {
     if (!code) return { success: false, message: '코드를 입력하세요.' };
     try {
@@ -154,5 +171,5 @@ export function useAssetActions({ isGuest, getAuthToken, accounts, setAccounts, 
     }
   };
 
-  return { addAsset, updateAsset, deleteAsset, updateCash, fetchAssetInfo };
+  return { addAsset, updateAsset, deleteAsset, updateCash, updateMonthlyContribution, fetchAssetInfo };
 }
