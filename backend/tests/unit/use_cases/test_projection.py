@@ -135,6 +135,7 @@ def test_short_history_is_extended_with_proxy():
                   "USD/KRW": months("2023-09", 38, 1.02)}, proxy_table=table)
     r = uc.execute([Holding("360750", 100)])
     assert r.period_start == "2023-10" and r.substitutions == (Substitution("360750", "SPY", "2025-10"),)
+    assert r.annual_return == pytest.approx((1.02 ** 24 * 1.01 ** 13) ** (12 / 37) - 1)
 
 
 def test_hedged_proxy_ignores_exchange_rate():
@@ -174,3 +175,31 @@ def test_proxy_without_earlier_months_adds_no_substitution():
                   "USD/KRW": months("2025-09", 14, 1.0)}, proxy_table=table)
     r = uc.execute([Holding("360750", 100)])
     assert r.status == ReturnStatus.OK and r.substitutions == ()
+
+
+def test_same_substitution_is_reported_once_for_duplicate_holdings():
+    table = {"360750": ProxyEntry("360750", "TIGER 미국S&P500", "SPY", True, "t")}
+    uc, _ = make({"360750": months("2025-09", 14, 1.01), "SPY": months("2023-09", 38, 1.00),
+                  "USD/KRW": months("2023-09", 38, 1.02)}, proxy_table=table)
+    r = uc.execute([Holding("360750", 50), Holding(" 360750", 50)])
+    assert r.substitutions == (Substitution("360750", "SPY", "2025-10"),)
+
+
+def test_missing_exchange_rate_is_never_remembered_as_not_found():
+    repo = FakeRepo()
+    uc, provider = make({"SPY": months("2025-09", 14, 1.0), "USD/KRW": PriceHistoryNotFound()}, repo=repo)
+    with pytest.raises(PriceHistoryUnavailable):
+        uc.execute([Holding("SPY", 100)])
+    assert "USD/KRW" not in repo.fetches
+    provider.prices["USD/KRW"] = months("2025-09", 14, 1.01)
+    r = uc.execute([Holding("SPY", 100)])
+    assert r.status == ReturnStatus.OK
+    assert provider.calls.count("USD/KRW") == 2
+
+
+def test_stale_not_found_record_for_exchange_rate_is_ignored():
+    repo = FakeRepo()
+    repo.mark_not_found("USD/KRW", NOW)
+    uc, provider = make({"SPY": months("2025-09", 14, 1.0), "USD/KRW": months("2025-09", 14, 1.01)}, repo=repo)
+    assert uc.execute([Holding("SPY", 100)]).status == ReturnStatus.OK
+    assert "USD/KRW" in provider.calls

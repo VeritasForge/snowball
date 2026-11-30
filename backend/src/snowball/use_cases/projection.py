@@ -97,7 +97,9 @@ class CalculatePortfolioReturnUseCase:
             return own
         merged, before_month = splice_returns(own, monthly_returns(proxy_prices))
         if before_month is not None:
-            substitutions.append(Substitution(code, entry.proxy_code, before_month))
+            substitution = Substitution(code, entry.proxy_code, before_month)
+            if substitution not in substitutions:
+                substitutions.append(substitution)
         return merged
 
     def _krw_prices(self, code: str, loaded: dict[str, MonthlySeries | None]) -> MonthlySeries | None:
@@ -105,8 +107,7 @@ class CalculatePortfolioReturnUseCase:
         if prices is None or not is_usd_code(code):
             return prices
         fx = self._prices(FX_CODE, loaded)
-        if fx is None:
-            raise PriceHistoryUnavailable("exchange rate history not available")
+        assert fx is not None  # _load raises instead of returning None for FX_CODE
         return to_krw(prices, fx)
 
     def _prices(self, code: str, loaded: dict[str, MonthlySeries | None]) -> MonthlySeries | None:
@@ -120,11 +121,13 @@ class CalculatePortfolioReturnUseCase:
         if record is not None:
             if record.found and (record.fetched_at.year, record.fetched_at.month) == (now.year, now.month):
                 return self._repo.get_prices(code)
-            if not record.found and now - record.fetched_at <= NOT_FOUND_TTL:
+            if not record.found and code != FX_CODE and now - record.fetched_at <= NOT_FOUND_TTL:
                 return None
         try:
             prices = self._provider.fetch_monthly_closes(code)
         except PriceHistoryNotFound:
+            if code == FX_CODE:  # a missing exchange rate is a system failure, never remembered
+                raise PriceHistoryUnavailable("exchange rate history not available")
             self._repo.mark_not_found(code, now)
             return None
         self._repo.replace(code, prices, now)
