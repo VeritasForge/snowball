@@ -69,3 +69,14 @@ def test_mark_not_found_swallows_integrity_error(repo, session, monkeypatch):
     monkeypatch.undo()
     assert repo.get_prices("SPY") == {"2026-10": 1.0}
     assert repo.get_fetch("SPY") == PriceFetchRecord(fetched_at=T, found=True)
+
+
+def test_purge_not_found_removes_only_old_not_found_records(repo):
+    from datetime import timedelta
+    repo.mark_not_found("OLD", T - timedelta(hours=25))
+    repo.mark_not_found("FRESH", T - timedelta(hours=1))
+    repo.replace("KEPT", {"2026-10": 1.0}, T - timedelta(days=90))
+    repo.purge_not_found(T - timedelta(hours=24))
+    assert repo.get_fetch("OLD") is None
+    assert repo.get_fetch("FRESH").found is False
+    assert repo.get_fetch("KEPT").found is True and repo.get_prices("KEPT") == {"2026-10": 1.0}

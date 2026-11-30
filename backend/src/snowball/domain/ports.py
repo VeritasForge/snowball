@@ -126,6 +126,11 @@ class MonthlyPriceRepository(ABC):
         """Delete stored months of `code` and record found=False."""
         raise NotImplementedError
 
+    @abstractmethod
+    def purge_not_found(self, older_than: datetime) -> None:
+        """Delete found=False fetch records fetched before `older_than`; found=True data is kept."""
+        raise NotImplementedError
+
 
 class PriceHistoryProvider(ABC):
     @abstractmethod

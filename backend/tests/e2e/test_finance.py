@@ -312,8 +312,25 @@ def test_portfolio_return_rejects_bad_input(client, fake_provider, body):
 
 
 def test_portfolio_return_is_rate_limited(client, fake_provider, monkeypatch):
-    monkeypatch.setenv("FINANCE_RATE_LIMIT", "2/minute")
+    monkeypatch.setenv("PORTFOLIO_RETURN_RATE_LIMIT", "2/minute")
     fake_provider.prices["069500"] = months("2025-09", 14, 1.01)
     assert client.post("/finance/portfolio-return", json=_body()).status_code == HTTPStatus.OK
     assert client.post("/finance/portfolio-return", json=_body()).status_code == HTTPStatus.OK
     assert client.post("/finance/portfolio-return", json=_body()).status_code == HTTPStatus.TOO_MANY_REQUESTS
+
+
+def test_portfolio_return_default_limit_is_20_per_minute(client, fake_provider, monkeypatch):
+    monkeypatch.delenv("FINANCE_RATE_LIMIT", raising=False)
+    monkeypatch.delenv("PORTFOLIO_RETURN_RATE_LIMIT", raising=False)
+    fake_provider.prices["069500"] = months("2025-09", 14, 1.01)
+    for _ in range(20):
+        assert client.post("/finance/portfolio-return", json=_body()).status_code == HTTPStatus.OK
+    assert client.post("/finance/portfolio-return", json=_body()).status_code == HTTPStatus.TOO_MANY_REQUESTS
+
+
+def test_portfolio_return_limit_ignores_finance_limit_env(client, fake_provider, monkeypatch):
+    monkeypatch.setenv("FINANCE_RATE_LIMIT", "1/minute")
+    monkeypatch.delenv("PORTFOLIO_RETURN_RATE_LIMIT", raising=False)
+    fake_provider.prices["069500"] = months("2025-09", 14, 1.01)
+    for _ in range(2):
+        assert client.post("/finance/portfolio-return", json=_body()).status_code == HTTPStatus.OK

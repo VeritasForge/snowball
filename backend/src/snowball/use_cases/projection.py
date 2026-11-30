@@ -129,6 +129,7 @@ class CalculatePortfolioReturnUseCase:
             if code == FX_CODE:  # a missing exchange rate is a system failure, never remembered
                 raise PriceHistoryUnavailable("exchange rate history not available")
             self._repo.mark_not_found(code, now)
+            self._repo.purge_not_found(now - NOT_FOUND_TTL)
             return None
         self._repo.replace(code, prices, now)
         return prices

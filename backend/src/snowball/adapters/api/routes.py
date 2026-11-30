@@ -55,6 +55,11 @@ limiter = Limiter(key_func=get_remote_address)
 def _finance_rate_limit() -> str:
     return os.environ.get("FINANCE_RATE_LIMIT", "60/minute")
 
+
+def _portfolio_return_rate_limit() -> str:
+    # Stricter than the other finance routes: one request can trigger up to 30 upstream fetches.
+    return os.environ.get("PORTFOLIO_RETURN_RATE_LIMIT", "20/minute")
+
 # --- Dependencies ---
 def get_account_repo(session: Session = Depends(get_session)):
     return SqlAlchemyAccountRepository(session)
@@ -409,7 +414,7 @@ async def search_assets(
 
 
 @router.post("/finance/portfolio-return", response_model=PortfolioReturnResponse)
-@limiter.limit(_finance_rate_limit)
+@limiter.limit(_portfolio_return_rate_limit)
 def portfolio_return(
     request: Request,
     body: PortfolioReturnRequest,

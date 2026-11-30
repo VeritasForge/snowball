@@ -203,3 +203,13 @@ def test_stale_not_found_record_for_exchange_rate_is_ignored():
     uc, provider = make({"SPY": months("2025-09", 14, 1.0), "USD/KRW": months("2025-09", 14, 1.01)}, repo=repo)
     assert uc.execute([Holding("SPY", 100)]).status == ReturnStatus.OK
     assert "USD/KRW" in provider.calls
+
+
+def test_new_not_found_purges_expired_not_found_records_of_other_codes():
+    repo = FakeRepo()
+    repo.mark_not_found("OLD", NOW - timedelta(hours=25))
+    repo.mark_not_found("YOUNG", NOW - timedelta(hours=23))
+    uc, _ = make({"999999": PriceHistoryNotFound()}, repo=repo)
+    uc.execute([Holding("999999", 100)])
+    assert repo.get_fetch("OLD") is None
+    assert repo.get_fetch("YOUNG") is not None and repo.get_fetch("999999") is not None

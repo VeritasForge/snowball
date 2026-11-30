@@ -36,6 +36,10 @@ class FakeRepo(MonthlyPriceRepository):
         self.prices.pop(code, None)
         self.fetches[code] = PriceFetchRecord(fetched_at, False)
 
+    def purge_not_found(self, older_than: datetime) -> None:
+        for code in [c for c, r in self.fetches.items() if not r.found and r.fetched_at < older_than]:
+            del self.fetches[code]
+
 
 class FakeProvider(PriceHistoryProvider):
     def __init__(self, prices: dict[str, MonthlySeries | Exception]) -> None:

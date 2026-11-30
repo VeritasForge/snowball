@@ -362,6 +362,15 @@ class SqlAlchemyMonthlyPriceRepository(MonthlyPriceRepository):
     def mark_not_found(self, code: str, fetched_at: datetime) -> None:
         self._store(code, {}, fetched_at, found=False)
 
+    def purge_not_found(self, older_than: datetime) -> None:
+        self.session.exec(
+            delete(PriceHistoryFetchModel).where(
+                PriceHistoryFetchModel.found == False,  # noqa: E712
+                PriceHistoryFetchModel.fetched_at < older_than,
+            )
+        )
+        self.session.commit()
+
     def _store(
         self, code: str, prices: MonthlySeries, fetched_at: datetime, found: bool
     ) -> None:
