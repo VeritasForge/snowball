@@ -59,3 +59,16 @@ export interface ApplyPresetResult {
   created_count: number;
   weight_sum: number;
 }
+
+export type ReturnStatus = 'ok' | 'no_target_weight' | 'price_not_found' | 'insufficient_history';
+
+// Response from POST /finance/portfolio-return.
+export interface PortfolioReturn {
+  status: ReturnStatus;
+  annual_return: number | null;
+  period_start: string | null;
+  period_end: string | null;
+  years: number | null;
+  substitutions: { code: string; proxy_code: string; before_month: string }[];
+  missing_codes: string[];
+}
