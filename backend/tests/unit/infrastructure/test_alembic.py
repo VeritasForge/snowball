@@ -444,3 +444,45 @@ def test_alembic_check_no_drift(sqlite_url):
         "Schema drift between SQLModel.metadata and migrations:\n"
         f"stdout={result.stdout}\nstderr={result.stderr}"
     )
+
+
+def test_0004_adds_monthly_contribution_defaulting_to_zero(tmp_path: Path):
+    # [Happy] DB at 0003 with an existing account row → upgrade head
+    # adds account.monthly_contribution = 0 for that row.
+    from sqlalchemy import create_engine, text
+
+    db_url = f"sqlite:///{tmp_path / 'm0004.db'}"
+    engine = create_engine(db_url)
+    with engine.begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE user ("
+            "  id BLOB PRIMARY KEY, email VARCHAR UNIQUE, "
+            "  password_hash VARCHAR, created_at DATETIME, updated_at DATETIME"
+            ")"
+        ))
+        conn.execute(text(
+            "CREATE TABLE account ("
+            "  id INTEGER PRIMARY KEY, name VARCHAR, cash FLOAT, "
+            "  user_id BLOB, FOREIGN KEY(user_id) REFERENCES user(id)"
+            ")"
+        ))
+        conn.execute(text(
+            "INSERT INTO user (id, email, password_hash) "
+            "VALUES (randomblob(16), 'a@a.com', 'h')"
+        ))
+        conn.execute(text(
+            "INSERT INTO account (name, cash, user_id) "
+            "SELECT 'acc', 10, id FROM user"
+        ))
+    engine.dispose()
+
+    r1 = _run_alembic(["stamp", "0003_preset_tables"], db_url)
+    assert r1.returncode == 0, r1.stderr
+    r2 = _run_alembic(["upgrade", "head"], db_url)
+    assert r2.returncode == 0, r2.stderr
+
+    engine = create_engine(db_url)
+    with engine.connect() as conn:
+        value = conn.execute(text("SELECT monthly_contribution FROM account")).scalar()
+    engine.dispose()
+    assert value == 0

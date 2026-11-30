@@ -53,12 +53,14 @@ class AccountUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str | None = None
     cash: float | None = None
+    monthly_contribution: float | None = Field(default=None, ge=0)
 
 
 class AccountResponse(BaseModel):
     id: int
     name: str
     cash: float
+    monthly_contribution: float = 0.0
     assets: Sequence[AssetResponse] = []
 
 

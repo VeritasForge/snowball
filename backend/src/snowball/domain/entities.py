@@ -40,6 +40,7 @@ class Account:
     name: str
     user_id: UserId
     cash: float = 0.0
+    monthly_contribution: float = 0.0
     id: int | None = None
     assets: list[Asset] = field(default_factory=list)
 

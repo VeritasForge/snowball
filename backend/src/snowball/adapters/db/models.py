@@ -30,6 +30,9 @@ class AccountModel(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     name: str
     cash: float = 0.0
+    monthly_contribution: float = Field(
+        default=0.0, sa_column_kwargs={"server_default": "0"}
+    )
     user_id: UUID = Field(foreign_key="user.id", index=True)
 
     user: UserModel | None = Relationship(back_populates="accounts")

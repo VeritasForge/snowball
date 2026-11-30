@@ -114,3 +114,53 @@ class TestExecuteTradeEntityNotFoundException:
             )
         # Then
         assert response.status_code == HTTPStatus.NOT_FOUND
+
+
+class TestUpdateAccountMonthlyContribution:
+    # [Happy/Boundary] PATCH sets monthly_contribution only when provided
+    def test_patch_sets_monthly_contribution_and_keeps_cash(
+        self, client_with_mocks, current_user, mock_account_repo
+    ):
+        existing = Account(id=1, name="a", user_id=current_user.id, cash=1000)
+        mock_account_repo.get.return_value = existing
+        mock_account_repo.save.side_effect = lambda acc: acc
+
+        response = client_with_mocks.patch("/accounts/1", json={"monthly_contribution": 500000})
+
+        assert response.status_code == HTTPStatus.OK
+        assert response.json()["monthly_contribution"] == 500000
+        assert response.json()["cash"] == 1000
+
+    def test_patch_without_monthly_contribution_leaves_it_unchanged(
+        self, client_with_mocks, current_user, mock_account_repo
+    ):
+        existing = Account(id=1, name="a", user_id=current_user.id, monthly_contribution=300)
+        mock_account_repo.get.return_value = existing
+        mock_account_repo.save.side_effect = lambda acc: acc
+
+        response = client_with_mocks.patch("/accounts/1", json={"name": "b"})
+
+        assert response.json()["monthly_contribution"] == 300
+
+    def test_patch_rejects_negative_monthly_contribution(
+        self, client_with_mocks, current_user, mock_account_repo
+    ):
+        mock_account_repo.get.return_value = Account(id=1, name="a", user_id=current_user.id)
+
+        response = client_with_mocks.patch("/accounts/1", json={"monthly_contribution": -1})
+
+        assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+class TestListAccountsMonthlyContribution:
+    # [Happy] GET /accounts carries monthly_contribution through map_calculation_result
+    def test_list_accounts_includes_monthly_contribution(
+        self, client_with_mocks, current_user, mock_account_repo
+    ):
+        mock_account_repo.list_by_user_with_assets.return_value = [
+            Account(id=1, name="a", user_id=current_user.id, monthly_contribution=500000)
+        ]
+
+        response = client_with_mocks.get("/accounts")
+
+        assert response.json()[0]["monthly_contribution"] == 500000

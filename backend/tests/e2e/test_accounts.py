@@ -69,3 +69,20 @@ def test_update_all_prices_endpoint_removed(client: TestClient):
     response = client.post("/assets/update-all-prices")
     # 405: PATCH/DELETE /assets/{id} 라우트는 존재하지만 POST 핸들러는 없음
     assert response.status_code == HTTPStatus.METHOD_NOT_ALLOWED
+
+
+def test_new_account_has_zero_monthly_contribution(client: TestClient):
+    client.post("/accounts", json={"name": "a"})
+    assert client.get("/accounts").json()[0]["monthly_contribution"] == 0
+
+
+def test_patch_updates_monthly_contribution_without_touching_cash(client: TestClient):
+    acc = client.post("/accounts", json={"name": "a", "cash": 1000}).json()
+    res = client.patch(f"/accounts/{acc['id']}", json={"monthly_contribution": 500000})
+    assert res.json()["monthly_contribution"] == 500000 and res.json()["cash"] == 1000
+    assert client.get("/accounts").json()[0]["monthly_contribution"] == 500000
+
+
+def test_patch_rejects_negative_monthly_contribution(client: TestClient):
+    acc = client.post("/accounts", json={"name": "a"}).json()
+    assert client.patch(f"/accounts/{acc['id']}", json={"monthly_contribution": -1}).status_code == 422

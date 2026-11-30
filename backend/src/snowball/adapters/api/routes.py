@@ -183,6 +183,7 @@ def map_calculation_result(result) -> AccountCalculatedResponse:
         id=acc.id,
         name=acc.name,
         cash=acc.cash,
+        monthly_contribution=acc.monthly_contribution,
         assets=assets_response,
         total_asset_value=result.total_asset_value,
         total_invested_value=result.total_invested_value,
@@ -228,6 +229,8 @@ def update_account(
         existing.name = update.name
     if update.cash is not None:
         existing.cash = update.cash
+    if update.monthly_contribution is not None:
+        existing.monthly_contribution = update.monthly_contribution
         
     saved = account_repo.save(existing)
     return saved

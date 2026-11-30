@@ -72,6 +72,7 @@ class SqlAlchemyAccountRepository(AccountRepository):
             user_id=UserId(model.user_id),
             name=model.name,
             cash=model.cash,
+            monthly_contribution=model.monthly_contribution,
             assets=[self._to_asset_entity(a) for a in model.assets]
         )
 
@@ -123,6 +124,7 @@ class SqlAlchemyAccountRepository(AccountRepository):
             if model:
                 model.name = account.name
                 model.cash = account.cash
+                model.monthly_contribution = account.monthly_contribution
                 # user_id typically doesn't change, but we can update it if needed
                 model.user_id = account.user_id
                 self.session.add(model)
@@ -134,6 +136,7 @@ class SqlAlchemyAccountRepository(AccountRepository):
         model = AccountModel(
             name=account.name, 
             cash=account.cash,
+            monthly_contribution=account.monthly_contribution,
             user_id=account.user_id
         )
         self.session.add(model)

@@ -463,3 +463,12 @@ def test_account_repo_assets_have_assetcategory_instance(account_repo, asset_rep
     cash_asset = next(a for a in fetched.assets if a.name == "Cash ETF")
     assert isinstance(cash_asset.category, AssetCategory)
     assert cash_asset.category is AssetCategory.CASH
+
+
+def test_account_monthly_contribution_round_trips(account_repo, test_user):
+    saved = account_repo.save(
+        Account(name="a", user_id=UserId(test_user.id), monthly_contribution=500000)
+    )
+    assert account_repo.get(saved.id).monthly_contribution == 500000
+    saved.monthly_contribution = 0
+    assert account_repo.save(saved).monthly_contribution == 0
