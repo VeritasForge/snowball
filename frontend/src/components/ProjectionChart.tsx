@@ -1,0 +1,73 @@
+import React, { useMemo } from 'react';
+import {
+  Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from 'recharts';
+import { HORIZONS, formatKoreanAmount, type GrowthPoint } from '../lib/projection';
+
+interface ProjectionChartProps {
+  series: GrowthPoint[];
+  showContribution: boolean;
+}
+
+const yearLabel = (year: number) => (year === 0 ? '지금' : `${year}년`);
+
+interface LabelProps {
+  x?: string | number;
+  y?: string | number;
+  value?: unknown;
+  index?: number;
+}
+
+const renderHorizonLabel = ({ x = 0, y = 0, value = 0, index = 0 }: LabelProps) =>
+  (HORIZONS as readonly number[]).includes(index) ? (
+    <text x={x} y={Number(y) - 8} textAnchor="middle" fontSize={11} fill="currentColor" className="font-mono">
+      {formatKoreanAmount(Number(value))}
+    </text>
+  ) : null;
+
+export function ProjectionChart({ series, showContribution }: ProjectionChartProps) {
+  // Stack the gap on top of the lump line so the band between the two lines is filled.
+  const data = useMemo(
+    () => series.map((p) => ({ ...p, gap: p.withContribution - p.lump })),
+    [series],
+  );
+
+  return (
+    <div role="img" aria-label="30년 자산 성장 그래프" className="h-[280px] w-full text-foreground">
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart data={data} margin={{ top: 24, right: 24, bottom: 4, left: 8 }}>
+          <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
+          <XAxis
+            dataKey="year" ticks={[0, ...HORIZONS]} tickFormatter={yearLabel}
+            stroke="var(--muted)" tick={{ fill: 'var(--muted)', fontSize: 11 }}
+          />
+          <YAxis
+            width={72} tickFormatter={formatKoreanAmount}
+            stroke="var(--muted)" tick={{ fill: 'var(--muted)', fontSize: 11 }}
+          />
+          <Tooltip
+            formatter={(value) => formatKoreanAmount(Number(value))}
+            labelFormatter={(year) => (Number(year) === 0 ? '지금' : `${year}년 뒤`)}
+            contentStyle={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)', borderRadius: '0.5rem' }}
+            itemStyle={{ color: 'var(--foreground)' }}
+          />
+          {showContribution && (
+            <>
+              <Area dataKey="lump" stackId="gap" stroke="none" fill="none" isAnimationActive={false} legendType="none" tooltipType="none" />
+              <Area dataKey="gap" stackId="gap" stroke="none" fill="var(--accent)" fillOpacity={0.15} isAnimationActive={false} legendType="none" tooltipType="none" />
+              <Line
+                dataKey="withContribution" name="매달 넣으면" type="monotone" stroke="var(--accent)" strokeWidth={2.5}
+                dot={false} isAnimationActive={false} label={renderHorizonLabel}
+              />
+            </>
+          )}
+          <Line
+            dataKey="lump" name="그냥 두면" type="monotone" stroke="var(--muted)" strokeWidth={2}
+            strokeDasharray="6 4" dot={false} isAnimationActive={false}
+            label={showContribution ? undefined : renderHorizonLabel}
+          />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}

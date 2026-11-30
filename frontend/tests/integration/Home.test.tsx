@@ -11,6 +11,10 @@ vi.mock('../../src/lib/hooks/usePortfolioData', () => ({
   usePortfolioData: () => mockUsePortfolioData(),
 }));
 
+vi.mock('../../src/lib/hooks/usePortfolioReturn', () => ({
+  usePortfolioReturn: () => ({ phase: 'loading', result: null, retry: vi.fn() }),
+}));
+
 // Stub the lazily-loaded preset modal so the integration test can drive the
 // open/close wiring without pulling in usePresets + real fetches.
 vi.mock('../../src/components/PresetManagerModal', () => ({
@@ -68,6 +72,7 @@ const createBaseMockReturn = () => ({
   updateAsset: vi.fn(),
   deleteAsset: vi.fn(),
   updateCash: vi.fn(),
+  updateMonthlyContribution: vi.fn(),
   fetchAssetInfo: vi.fn(),
   createAccount: vi.fn(),
   updateAccountName: vi.fn(),
@@ -96,6 +101,20 @@ describe('Home Page Integration', () => {
   it('[Happy] 계좌 목록이 정상 렌더링된다', () => {
     render(<Home />);
     expect(screen.getAllByText('Mock Account').length).toBeGreaterThan(0);
+  });
+
+  it('[Happy] 미래 자산 전망이 자산 목록 표 뒤에 놓이고 월 적립액이 연결된다', async () => {
+    const updateMonthlyContribution = vi.fn();
+    mockUsePortfolioData.mockReturnValue(createMockReturn({
+      accounts: [{ ...mockAccount, assets: [HOLD_ASSET], total_asset_value: 700000 }],
+      updateMonthlyContribution,
+    }));
+    render(<Home />);
+    const table = screen.getAllByRole('table')[0];
+    const title = screen.getByRole('heading', { name: '미래 자산 전망' });
+    expect(table.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('월 적립액'), '5');
+    expect(updateMonthlyContribution).toHaveBeenCalledWith(1, '5');
   });
 
   it('[Happy] 표가 좁아지지 않도록 보조 패널은 2xl 이상에서만 옆으로 배치한다', () => {

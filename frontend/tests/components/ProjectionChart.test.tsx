@@ -1,0 +1,68 @@
+import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { ProjectionChart } from '../../src/components/ProjectionChart';
+import { buildGrowthSeries } from '../../src/lib/projection';
+
+type Fmt = (v: number) => string;
+type Kids = { children?: React.ReactNode };
+type LineLabel = (p: { x: number; y: number; value: number; index: number }) => React.ReactNode;
+
+vi.mock('recharts', () => ({
+  ResponsiveContainer: ({ children }: Kids) => <div data-testid="responsive-container">{children}</div>,
+  ComposedChart: ({ children }: Kids) => <div data-testid="chart">{children}</div>,
+  CartesianGrid: () => null,
+  XAxis: ({ tickFormatter }: { tickFormatter: Fmt }) => <div data-testid="x-axis">{tickFormatter(0)}|{tickFormatter(10)}</div>,
+  YAxis: ({ tickFormatter }: { tickFormatter: Fmt }) => <div data-testid="y-axis">{tickFormatter(100_000_000)}</div>,
+  Tooltip: ({ formatter, labelFormatter }: { formatter: Fmt; labelFormatter: Fmt }) => (
+    <div data-testid="tooltip">{formatter(5_000_000)}|{labelFormatter(0)}|{labelFormatter(3)}</div>
+  ),
+  Area: ({ dataKey, stackId }: { dataKey: string; stackId: string }) => <div data-testid="area" data-key={dataKey} data-stack={stackId} />,
+  Line: ({ dataKey, strokeDasharray, label }: { dataKey: string; strokeDasharray?: string; label?: LineLabel }) => (
+    <div data-testid="line" data-key={dataKey} data-dash={strokeDasharray ?? ''}>
+      {label && [0, 10, 20, 30].map((year) => (
+        <svg key={year} data-testid={`${dataKey}-label-${year}`}>
+          {label({ x: 1, y: 2, value: 12_345_678, index: year })}
+        </svg>
+      ))}
+    </div>
+  ),
+}));
+
+const series = buildGrowthSeries(10_000_000, 0.07, 500_000);
+
+describe('ProjectionChart', () => {
+  it('접근 가능한 이름이 있는 그림으로 노출된다', () => {
+    render(<ProjectionChart series={series} showContribution />);
+    expect(screen.getByRole('img', { name: '30년 자산 성장 그래프' })).toBeInTheDocument();
+  });
+
+  it('showContribution이 true면 선 2개와 사이 면을 그린다', () => {
+    render(<ProjectionChart series={series} showContribution />);
+    const lines = screen.getAllByTestId('line');
+    expect(lines.map((l) => l.getAttribute('data-key'))).toEqual(['withContribution', 'lump']);
+    expect(lines[1].getAttribute('data-dash')).not.toBe('');
+    expect(screen.getAllByTestId('area')).toHaveLength(2);
+  });
+
+  it('showContribution이 false면 선 1개만 그린다', () => {
+    render(<ProjectionChart series={series} showContribution={false} />);
+    const lines = screen.getAllByTestId('line');
+    expect(lines).toHaveLength(1);
+    expect(lines[0].getAttribute('data-key')).toBe('lump');
+    expect(screen.queryAllByTestId('area')).toHaveLength(0);
+  });
+
+  it('10·20·30년 지점에만 금액을 적는다', () => {
+    render(<ProjectionChart series={series} showContribution />);
+    expect(screen.getByTestId('withContribution-label-10')).toHaveTextContent('1,235만 원');
+    expect(screen.getByTestId('withContribution-label-30')).toHaveTextContent('1,235만 원');
+    expect(screen.getByTestId('withContribution-label-0')).toBeEmptyDOMElement();
+  });
+
+  it('축과 툴팁은 한국어 표기를 쓴다', () => {
+    render(<ProjectionChart series={series} showContribution />);
+    expect(screen.getByTestId('x-axis')).toHaveTextContent('지금|10년');
+    expect(screen.getByTestId('y-axis')).toHaveTextContent('1억 원');
+    expect(screen.getByTestId('tooltip')).toHaveTextContent('500만 원|지금|3년 뒤');
+  });
+});

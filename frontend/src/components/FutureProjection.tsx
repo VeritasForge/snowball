@@ -1,0 +1,150 @@
+import React, { useMemo } from 'react';
+import type { Account, PortfolioReturn } from '../types';
+import { NumberFormatInput } from './NumberFormatInput';
+import { ProjectionChart } from './ProjectionChart';
+import { usePortfolioReturn } from '../lib/hooks/usePortfolioReturn';
+import {
+  HIGH_RETURN_THRESHOLD, HORIZONS, SHORT_PERIOD_YEARS,
+  buildGrowthSeries, formatKoreanAmount, presentValue, projectValue,
+} from '../lib/projection';
+
+interface FutureProjectionProps {
+  account: Account;
+  onUpdateMonthlyContribution: (accountId: number, value: string | number) => void;
+}
+
+const CARD = 'bg-card rounded-lg shadow-sm p-5 border border-border';
+const WARNING = 'text-xs text-warning border border-warning/50 rounded px-2 py-1';
+
+function Message({ children }: { children: React.ReactNode }) {
+  return <p className="text-muted text-sm py-6 text-center">{children}</p>;
+}
+
+type ReadyResult = PortfolioReturn & { annual_return: number; years: number };
+
+function ProjectionTable({ start, annualReturn, monthly }: { start: number; annualReturn: number; monthly: number }) {
+  const withContribution = monthly > 0;
+  return (
+    <table className="w-full text-sm font-mono tabular-nums">
+      <thead>
+        <tr className="text-muted text-xs">
+          <th className="text-left font-medium pb-2" />
+          <th className="text-right font-medium pb-2">그냥 두면</th>
+          {withContribution && <th className="text-right font-medium pb-2">매달 넣으면</th>}
+          {withContribution && <th className="text-right font-medium pb-2">차이</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {HORIZONS.map((years) => {
+          const p = projectValue(start, annualReturn, monthly, years);
+          const shown = withContribution ? p.withContribution : p.lump;
+          return (
+            <tr key={years} className="border-t border-border align-top">
+              <th scope="row" className="text-left font-medium py-3 text-foreground">{years}년 뒤</th>
+              <td className="text-right py-3">
+                <div>{formatKoreanAmount(p.lump)}</div>
+                {!withContribution && <PresentValue amount={shown} years={years} />}
+              </td>
+              {withContribution && (
+                <td className="text-right py-3">
+                  <div className="text-base font-bold text-accent">{formatKoreanAmount(p.withContribution)}</div>
+                  <PresentValue amount={p.withContribution} years={years} />
+                </td>
+              )}
+              {withContribution && <td className="text-right py-3">+{formatKoreanAmount(p.difference)}</td>}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function PresentValue({ amount, years }: { amount: number; years: number }) {
+  return <div className="text-xs text-muted">지금 가치로 약 {formatKoreanAmount(presentValue(amount, years))}</div>;
+}
+
+export function FutureProjection({ account, onUpdateMonthlyContribution }: FutureProjectionProps) {
+  // Only holdings feed the return request; the contribution must never trigger one.
+  const { phase, result, retry } = usePortfolioReturn(account.assets);
+  const nameOf = (code: string) => account.assets.find((a) => a.code === code)?.name ?? code;
+
+  const ok = phase === 'ready' && result?.status === 'ok' ? (result as ReadyResult) : null;
+  const monthly = account.monthly_contribution;
+  const series = useMemo(
+    () => (ok ? buildGrowthSeries(account.total_asset_value, ok.annual_return, monthly) : []),
+    [ok, account.total_asset_value, monthly],
+  );
+
+  const body = () => {
+    if (account.assets.length === 0 || account.total_asset_value <= 0) return <Message>자산을 추가하면 전망이 표시됩니다</Message>;
+    if (phase === 'loading') return <Message>전망을 계산하는 중…</Message>;
+    if (phase === 'error') {
+      return (
+        <div className="py-6 text-center">
+          <p className="text-muted text-sm mb-3">전망을 계산하지 못했습니다</p>
+          <button onClick={retry} className="px-3 py-1.5 rounded border border-border text-sm hover:bg-secondary">다시 시도</button>
+        </div>
+      );
+    }
+    if (!ok) {
+      switch (result?.status) {
+        case 'no_target_weight': return <Message>목표 비중을 입력하면 전망이 표시됩니다</Message>;
+        case 'price_not_found':
+          return <Message>{result.missing_codes.map(nameOf).join(', ')}의 과거 시세를 찾지 못해 전망을 계산할 수 없습니다</Message>;
+        default: return <Message>과거 데이터가 부족해 전망을 계산할 수 없습니다</Message>;
+      }
+    }
+    return (
+      <>
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          <span className="text-sm text-foreground">
+            이 배분의 과거 연 수익률 {(ok.annual_return * 100).toFixed(1)}% (최근 {ok.years.toFixed(1)}년 기준)
+          </span>
+          {ok.years < SHORT_PERIOD_YEARS && <span role="note" className={WARNING}>기간이 짧아 실제와 크게 다를 수 있습니다</span>}
+          {ok.annual_return > HIGH_RETURN_THRESHOLD && (
+            <span role="note" className={WARNING}>과거 수익률이 매우 높습니다. 같은 속도가 30년 동안 이어지기는 어렵습니다</span>
+          )}
+        </div>
+        <div className="flex flex-col lg:flex-row gap-6">
+          <div className="flex-1 min-w-0">
+            <ProjectionChart series={series} showContribution={monthly > 0} />
+            <p className="flex gap-4 text-xs text-muted mt-1 justify-center">
+              {monthly > 0 && <span className="text-accent">{'━ 매달 넣으면'}</span>}
+              <span>{'┄ 그냥 두면'}</span>
+            </p>
+          </div>
+          <div className="lg:w-[420px] shrink-0 overflow-x-auto">
+            <ProjectionTable start={account.total_asset_value} annualReturn={ok.annual_return} monthly={monthly} />
+          </div>
+        </div>
+        <div className="mt-4 text-xs text-muted space-y-1">
+          {ok.substitutions.map((s) => {
+            const [year, month] = s.before_month.split('-').map(Number);
+            return <p key={s.code}>{nameOf(s.code)}의 {year}년 {month}월 이전은 {s.proxy_code}로 보충했습니다</p>;
+          })}
+          <p>과거 수익률은 미래 수익을 보장하지 않습니다</p>
+        </div>
+      </>
+    );
+  };
+
+  return (
+    <section className={CARD} aria-labelledby="future-projection-title">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <h3 id="future-projection-title" className="text-muted text-sm font-medium">미래 자산 전망</h3>
+        <label className="flex items-center gap-2 text-sm text-muted">
+          월 적립액
+          <NumberFormatInput
+            aria-label="월 적립액"
+            value={monthly}
+            onChange={(val) => onUpdateMonthlyContribution(account.id, val)}
+            className="w-32 text-right font-bold border-b-2 border-warning/50 focus:border-warning outline-none bg-transparent text-foreground font-mono tabular-nums"
+          />
+          원
+        </label>
+      </div>
+      {body()}
+    </section>
+  );
+}
