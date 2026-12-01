@@ -275,14 +275,14 @@ def test_initial_entries():
 
 **Files:**
 - Modify: `backend/src/snowball/domain/entities.py` (`Account`), `backend/src/snowball/adapters/db/models.py` (`AccountModel`), `backend/src/snowball/adapters/db/repositories.py` (`SqlAlchemyAccountRepository._to_entity`, `save`의 두 갈래), `backend/src/snowball/adapters/api/dtos.py` (`AccountUpdate`, `AccountResponse`), `backend/src/snowball/adapters/api/routes.py` (`update_account`, `map_calculation_result`)
-- Create: `backend/alembic/versions/0004_account_monthly_contribution_add_monthly_contribution.py`
+- Create: `backend/alembic/versions/0004_monthly_contribution_add_monthly_contribution.py`
 - Test: `backend/tests/integration/test_repositories.py`, `backend/tests/e2e/test_accounts.py`, `backend/tests/unit/infrastructure/test_alembic.py`
 
 **Interfaces — Produces:**
 - `Account.monthly_contribution: float = 0.0` (엔티티), `AccountModel.monthly_contribution: float = 0.0`
 - `AccountUpdate.monthly_contribution: float | None = Field(default=None, ge=0)`
 - `AccountResponse.monthly_contribution: float = 0.0` → `GET /accounts`, `PATCH /accounts/{id}`, 프리셋 적용 응답에 모두 실린다.
-- 마이그레이션: `revision = '0004_account_monthly_contribution'`, `down_revision = '0003_preset_tables'`. `account.monthly_contribution` FLOAT NOT NULL, `server_default='0'`. `0003`처럼 이미 칸이 있으면 건너뛴다(운영 DB가 `create_all`로 먼저 만들어졌을 수 있다). SQLite에서는 `batch_alter_table`을 쓴다.
+- 마이그레이션: `revision = '0004_monthly_contribution'`, `down_revision = '0003_preset_tables'`. `account.monthly_contribution` FLOAT NOT NULL, `server_default='0'`. `0003`처럼 이미 칸이 있으면 건너뛴다(운영 DB가 `create_all`로 먼저 만들어졌을 수 있다). SQLite에서는 `batch_alter_table`을 쓴다.
 
 - [ ] **Step 1: 실패하는 테스트 작성**
 
@@ -354,7 +354,7 @@ class PriceHistoryFetchModel(SQLModel, table=True): # __tablename__ = "price_his
 class SqlAlchemyMonthlyPriceRepository(MonthlyPriceRepository): __init__(self, session: Session)
 ```
 
-- 마이그레이션: `revision = '0005_monthly_price_tables'`, `down_revision = '0004_account_monthly_contribution'`. `0003`의 `_table_exists` 방식으로 이미 있으면 건너뛴다.
+- 마이그레이션: `revision = '0005_monthly_price_tables'`, `down_revision = '0004_monthly_contribution'`. `0003`의 `_table_exists` 방식으로 이미 있으면 건너뛴다.
 - `replace`는 한 번의 커밋 안에서 그 종목의 기존 줄을 모두 지우고 새로 넣는다. 덧붙이지 않는다(설계 문서 5.2).
 - `replace`와 `mark_not_found`는 커밋에서 `IntegrityError`가 나면 `rollback`하고 조용히 끝낸다. 같은 종목을 다른 요청이 먼저 저장한 경우다.
 

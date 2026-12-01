@@ -4,7 +4,7 @@ Adds a NOT NULL FLOAT `monthly_contribution` column (server default 0) to
 `account`. Skips when the column already exists, because prod environments
 bootstrapped with SQLModel.metadata.create_all may already have it.
 
-Revision ID: 0004_account_monthly_contribution
+Revision ID: 0004_monthly_contribution
 Revises: 0003_preset_tables
 Create Date: 2026-11-30
 """
@@ -13,7 +13,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = '0004_account_monthly_contribution'
+revision: str = '0004_monthly_contribution'
 down_revision: str | Sequence[str] | None = '0003_preset_tables'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

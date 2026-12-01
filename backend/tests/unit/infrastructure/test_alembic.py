@@ -533,3 +533,25 @@ def test_downgrade_to_0003_removes_new_schema_and_upgrade_restores_it(sqlite_url
     assert up.returncode == 0, up.stderr
     tables, columns = _schema(sqlite_url)
     assert "monthly_contribution" in columns and PRICE_TABLES <= tables
+
+
+def test_every_revision_id_fits_alembic_version_column():
+    """Postgres stores the current revision in alembic_version.version_num,
+    a VARCHAR(32). SQLite does not enforce the length, so a longer id passes
+    every SQLite-based test and then fails on the production database."""
+    # Given
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+
+    # When
+    too_long = [
+        rev.revision
+        for rev in ScriptDirectory.from_config(config).walk_revisions()
+        if len(rev.revision) > 32
+    ]
+
+    # Then
+    assert too_long == []
