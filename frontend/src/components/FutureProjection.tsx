@@ -13,6 +13,7 @@ interface FutureProjectionProps {
   onUpdateMonthlyContribution: (accountId: number, value: string | number) => void;
 }
 
+const LABEL_YEARS = [...HORIZONS];
 const CARD = 'bg-card rounded-lg shadow-sm p-5 border border-border';
 const WARNING = 'text-xs text-warning border border-warning/50 rounded px-2 py-1';
 
@@ -117,7 +118,7 @@ export function FutureProjection({ account, onUpdateMonthlyContribution }: Futur
         </div>
         <div className="flex flex-col lg:flex-row gap-6">
           <div className="flex-1 min-w-0">
-            <ProjectionChart series={series} showContribution={monthly > 0} />
+            <ProjectionChart series={series} showContribution={monthly > 0} labelYears={LABEL_YEARS} />
             <p className="flex gap-4 text-xs text-muted mt-1 justify-center">
               {monthly > 0 && <span className="text-accent"><span aria-hidden="true">━</span> 매달 넣으면</span>}
               <span><span aria-hidden="true">┄</span> 그냥 두면</span>
