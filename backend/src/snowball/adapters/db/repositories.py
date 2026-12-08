@@ -13,7 +13,7 @@ from ...domain.ports import (
 )
 from ...domain.projection import MonthlySeries
 from ...domain.entities import Account, Asset, Preset, PresetItem, User, UserId
-from ...domain.enums import AssetCategory
+from ...domain.enums import AssetCategory, ProjectionInterval
 from .models import (
     AccountModel,
     AssetModel,
@@ -86,6 +86,8 @@ class SqlAlchemyAccountRepository(AccountRepository):
             name=model.name,
             cash=model.cash,
             monthly_contribution=model.monthly_contribution,
+            projection_interval_years=ProjectionInterval(model.projection_interval_years),
+            projection_end_years=model.projection_end_years,
             assets=[self._to_asset_entity(a) for a in model.assets]
         )
 
@@ -138,6 +140,8 @@ class SqlAlchemyAccountRepository(AccountRepository):
                 model.name = account.name
                 model.cash = account.cash
                 model.monthly_contribution = account.monthly_contribution
+                model.projection_interval_years = int(account.projection_interval_years)
+                model.projection_end_years = account.projection_end_years
                 # user_id typically doesn't change, but we can update it if needed
                 model.user_id = account.user_id
                 self.session.add(model)
@@ -150,6 +154,8 @@ class SqlAlchemyAccountRepository(AccountRepository):
             name=account.name, 
             cash=account.cash,
             monthly_contribution=account.monthly_contribution,
+            projection_interval_years=int(account.projection_interval_years),
+            projection_end_years=account.projection_end_years,
             user_id=account.user_id
         )
         self.session.add(model)

@@ -3,7 +3,7 @@ from typing import NewType
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from .enums import AssetCategory
+from .enums import AssetCategory, ProjectionInterval
 
 UserId = NewType("UserId", UUID)
 
@@ -41,6 +41,8 @@ class Account:
     user_id: UserId
     cash: float = 0.0
     monthly_contribution: float = 0.0
+    projection_interval_years: ProjectionInterval = ProjectionInterval.YEARS_10
+    projection_end_years: int = 30
     id: int | None = None
     assets: list[Asset] = field(default_factory=list)
 

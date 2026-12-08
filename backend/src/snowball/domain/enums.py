@@ -7,7 +7,7 @@ prior to migration: 주식 / 채권 / 원자재 / 현금 / 기타. A2.1 audit
 (USER-ACTION) may surface additional values from prod; if so, add
 them here before the A3.10 CHECK constraint migration ships.
 """
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 
 
 class AssetCategory(StrEnum):
@@ -31,3 +31,10 @@ class CodeMarket(StrEnum):
     DOMESTIC    = "domestic"     # KRW
     US          = "us"           # USD
     UNSUPPORTED = "unsupported"  # other markets, indexes, pairs: not computed
+
+
+class ProjectionInterval(IntEnum):
+    """Years between rows of the future-projection table."""
+    YEARS_2  = 2
+    YEARS_5  = 5
+    YEARS_10 = 10

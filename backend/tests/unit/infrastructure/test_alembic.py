@@ -555,3 +555,120 @@ def test_every_revision_id_fits_alembic_version_column():
 
     # Then
     assert too_long == []
+
+
+def _account_db_at_0005(tmp_path: Path, name: str) -> str:
+    """DB with user + account(monthly_contribution) + one account row, stamped at 0005."""
+    from sqlalchemy import create_engine, text
+
+    db_url = f"sqlite:///{tmp_path / name}"
+    engine = create_engine(db_url)
+    with engine.begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE user ("
+            "  id BLOB PRIMARY KEY, email VARCHAR UNIQUE, "
+            "  password_hash VARCHAR, created_at DATETIME, updated_at DATETIME"
+            ")"
+        ))
+        conn.execute(text(
+            "CREATE TABLE account ("
+            "  id INTEGER PRIMARY KEY, name VARCHAR, cash FLOAT, "
+            "  monthly_contribution FLOAT NOT NULL DEFAULT 0, "
+            "  user_id BLOB, FOREIGN KEY(user_id) REFERENCES user(id)"
+            ")"
+        ))
+        conn.execute(text(
+            "INSERT INTO user (id, email, password_hash) "
+            "VALUES (randomblob(16), 'a@a.com', 'h')"
+        ))
+        conn.execute(text(
+            "INSERT INTO account (name, cash, user_id) "
+            "SELECT 'acc', 10, id FROM user"
+        ))
+    engine.dispose()
+    assert _run_alembic(["stamp", "0005_monthly_price_tables"], db_url).returncode == 0
+    return db_url
+
+
+def test_0006_adds_projection_range_with_current_screen_defaults(tmp_path: Path):
+    # Given: a DB at 0005 with one existing account
+    from sqlalchemy import create_engine, text
+
+    db_url = _account_db_at_0005(tmp_path, "m0006.db")
+
+    # When
+    upgraded = _run_alembic(["upgrade", "head"], db_url)
+
+    # Then: the existing account keeps today's 10/20/30 screen
+    assert upgraded.returncode == 0, upgraded.stderr
+    engine = create_engine(db_url)
+    with engine.connect() as conn:
+        row = conn.execute(text(
+            "SELECT projection_interval_years, projection_end_years FROM account"
+        )).one()
+    engine.dispose()
+    assert tuple(row) == (10, 30)
+
+
+@pytest.mark.parametrize(
+    "assignment",
+    [
+        "projection_interval_years = 3",
+        "projection_end_years = 0",
+        "projection_end_years = 51",
+    ],
+)
+def test_0006_rejects_out_of_range_projection_values(tmp_path: Path, assignment: str):
+    # Given: a DB upgraded to head
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.exc import IntegrityError
+
+    db_url = _account_db_at_0005(tmp_path, "m0006_check.db")
+    assert _run_alembic(["upgrade", "head"], db_url).returncode == 0
+
+    # When / Then
+    engine = create_engine(db_url)
+    try:
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(text(f"UPDATE account SET {assignment}"))
+    finally:
+        engine.dispose()
+
+
+def test_create_all_db_stamped_at_0005_upgrades_to_head(tmp_path: Path):
+    # Given: create_all already made the projection columns
+    import src.snowball.adapters.db.models  # noqa: F401  registers every model
+    from sqlalchemy import create_engine
+    from sqlmodel import SQLModel
+
+    db_url = f"sqlite:///{tmp_path / 'create_all_0005.db'}"
+    engine = create_engine(db_url)
+    SQLModel.metadata.create_all(engine)
+    engine.dispose()
+    assert _run_alembic(["stamp", "0005_monthly_price_tables"], db_url).returncode == 0
+
+    # When
+    upgraded = _run_alembic(["upgrade", "head"], db_url)
+
+    # Then: 0006 skips the existing columns
+    assert upgraded.returncode == 0, upgraded.stderr
+    _, columns = _schema(db_url)
+    assert {"projection_interval_years", "projection_end_years"} <= columns
+
+
+def test_downgrade_to_0005_removes_projection_columns(sqlite_url):
+    # Given
+    projection = {"projection_interval_years", "projection_end_years"}
+    assert _run_alembic(["upgrade", "head"], sqlite_url).returncode == 0
+
+    # When
+    down = _run_alembic(["downgrade", "0005_monthly_price_tables"], sqlite_url)
+
+    # Then: columns gone, and upgrading restores them
+    assert down.returncode == 0, down.stderr
+    _, columns = _schema(sqlite_url)
+    assert not (projection & columns)
+    up = _run_alembic(["upgrade", "head"], sqlite_url)
+    assert up.returncode == 0, up.stderr
+    _, columns = _schema(sqlite_url)
+    assert projection <= columns

@@ -7,7 +7,7 @@ from src.snowball.adapters.db.repositories import (
     SqlAlchemyAuthRepository,
 )
 from src.snowball.domain.entities import Account, Asset, User, UserId
-from src.snowball.domain.enums import AssetCategory
+from src.snowball.domain.enums import AssetCategory, ProjectionInterval
 from src.snowball.adapters.db.models import UserModel, AssetModel
 
 @pytest.fixture
@@ -472,3 +472,43 @@ def test_account_monthly_contribution_round_trips(account_repo, test_user):
     assert account_repo.get(saved.id).monthly_contribution == 500000
     saved.monthly_contribution = 0
     assert account_repo.save(saved).monthly_contribution == 0
+
+
+def test_account_projection_range_defaults_when_not_given(account_repo, test_user):
+    # Given: an account saved without projection values
+    saved = account_repo.save(Account(name="a", user_id=UserId(test_user.id)))
+
+    # When
+    loaded = account_repo.get(saved.id)
+
+    # Then: today's 10/20/30 screen
+    assert loaded.projection_interval_years == ProjectionInterval.YEARS_10
+    assert loaded.projection_end_years == 30
+
+
+def test_account_projection_range_round_trips_on_create_and_update(account_repo, test_user):
+    # Given: an account created with (2, 10)
+    saved = account_repo.save(
+        Account(
+            name="a",
+            user_id=UserId(test_user.id),
+            projection_interval_years=ProjectionInterval.YEARS_2,
+            projection_end_years=10,
+        )
+    )
+
+    # When / Then: create round-trips with an enum-typed interval
+    loaded = account_repo.get(saved.id)
+    assert loaded.projection_interval_years == ProjectionInterval.YEARS_2
+    assert isinstance(loaded.projection_interval_years, ProjectionInterval)
+    assert loaded.projection_end_years == 10
+
+    # When: update to (5, 12)
+    loaded.projection_interval_years = ProjectionInterval.YEARS_5
+    loaded.projection_end_years = 12
+    account_repo.save(loaded)
+
+    # Then
+    reloaded = account_repo.get(saved.id)
+    assert reloaded.projection_interval_years == ProjectionInterval.YEARS_5
+    assert reloaded.projection_end_years == 12

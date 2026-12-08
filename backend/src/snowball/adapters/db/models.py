@@ -27,11 +27,28 @@ class UserModel(SQLModel, table=True):
 
 class AccountModel(SQLModel, table=True):
     __tablename__ = "account"
+    __table_args__ = (
+        CheckConstraint(
+            "projection_interval_years IN (2, 5, 10)",
+            name="ck_account_projection_interval",
+        ),
+        CheckConstraint(
+            "projection_end_years BETWEEN 1 AND 50",
+            name="ck_account_projection_end_years",
+        ),
+    )
     id: int | None = Field(default=None, primary_key=True)
     name: str
     cash: float = 0.0
     monthly_contribution: float = Field(
         default=0.0, sa_column_kwargs={"server_default": "0"}
+    )
+    # Stored as plain ints (an IntEnum column would be saved by member name).
+    projection_interval_years: int = Field(
+        default=10, sa_column_kwargs={"server_default": "10"}
+    )
+    projection_end_years: int = Field(
+        default=30, sa_column_kwargs={"server_default": "30"}
     )
     user_id: UUID = Field(foreign_key="user.id", index=True)
 
