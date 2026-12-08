@@ -1,4 +1,6 @@
 from http import HTTPStatus
+
+import pytest
 from fastapi.testclient import TestClient
 
 def test_should_create_account(client: TestClient):
@@ -86,3 +88,76 @@ def test_patch_updates_monthly_contribution_without_touching_cash(client: TestCl
 def test_patch_rejects_negative_monthly_contribution(client: TestClient):
     acc = client.post("/accounts", json={"name": "a"}).json()
     assert client.patch(f"/accounts/{acc['id']}", json={"monthly_contribution": -1}).status_code == 422
+
+
+def test_account_list_returns_default_projection_range(client: TestClient):
+    # Given a freshly created account
+    client.post("/accounts", json={"name": "a"})
+
+    # When listing accounts
+    account = client.get("/accounts").json()[0]
+
+    # Then the defaults match the current 10/20/30-year screen
+    assert account["projection_interval_years"] == 10
+    assert account["projection_end_years"] == 30
+
+
+def test_patch_account_updates_projection_range(client: TestClient):
+    # Given an account
+    acc = client.post("/accounts", json={"name": "a"}).json()
+
+    # When patching both projection settings
+    res = client.patch(
+        f"/accounts/{acc['id']}",
+        json={"projection_interval_years": 2, "projection_end_years": 10},
+    )
+
+    # Then the values are saved and returned on the next read
+    assert res.status_code == HTTPStatus.OK
+    account = client.get("/accounts").json()[0]
+    assert account["projection_interval_years"] == 2
+    assert account["projection_end_years"] == 10
+
+
+def test_patch_interval_only_keeps_end_years_and_contribution(client: TestClient):
+    # Given an account with contribution and end year set
+    acc = client.post("/accounts", json={"name": "a"}).json()
+    client.patch(
+        f"/accounts/{acc['id']}",
+        json={"monthly_contribution": 500000, "projection_end_years": 12},
+    )
+
+    # When patching only the interval
+    res = client.patch(f"/accounts/{acc['id']}", json={"projection_interval_years": 5})
+
+    # Then the other settings are untouched
+    assert res.status_code == HTTPStatus.OK
+    account = client.get("/accounts").json()[0]
+    assert account["projection_interval_years"] == 5
+    assert account["projection_end_years"] == 12
+    assert account["monthly_contribution"] == 500000
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"projection_interval_years": 3},
+        {"projection_interval_years": 0},
+        {"projection_end_years": 0},
+        {"projection_end_years": 51},
+        {"projection_end_years": 12.5},
+        {"projection_end_years": -1},
+    ],
+)
+def test_patch_account_rejects_invalid_projection_range(client: TestClient, body):
+    # Given an account with default settings
+    acc = client.post("/accounts", json={"name": "a"}).json()
+
+    # When patching an out-of-range value
+    res = client.patch(f"/accounts/{acc['id']}", json=body)
+
+    # Then it is rejected and the stored values are unchanged
+    assert res.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    account = client.get("/accounts").json()[0]
+    assert account["projection_interval_years"] == 10
+    assert account["projection_end_years"] == 30

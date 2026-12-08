@@ -3,7 +3,7 @@ from typing import Sequence
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from ...domain.enums import AssetCategory, ReturnStatus
+from ...domain.enums import AssetCategory, ProjectionInterval, ReturnStatus
 
 # A code is a usable match key only when it's a short ticker-shaped token.
 # Asset.code is permissive (any string), so a preset built from an account may
@@ -54,6 +54,8 @@ class AccountUpdate(BaseModel):
     name: str | None = None
     cash: float | None = None
     monthly_contribution: float | None = Field(default=None, ge=0)
+    projection_interval_years: ProjectionInterval | None = None
+    projection_end_years: int | None = Field(default=None, ge=1, le=50)
 
 
 class AccountResponse(BaseModel):
@@ -61,6 +63,8 @@ class AccountResponse(BaseModel):
     name: str
     cash: float
     monthly_contribution: float = 0.0
+    projection_interval_years: ProjectionInterval = ProjectionInterval.YEARS_10
+    projection_end_years: int = 30
     assets: Sequence[AssetResponse] = []
 
 

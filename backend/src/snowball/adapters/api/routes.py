@@ -201,6 +201,8 @@ def map_calculation_result(result) -> AccountCalculatedResponse:
         name=acc.name,
         cash=acc.cash,
         monthly_contribution=acc.monthly_contribution,
+        projection_interval_years=acc.projection_interval_years,
+        projection_end_years=acc.projection_end_years,
         assets=assets_response,
         total_asset_value=result.total_asset_value,
         total_invested_value=result.total_invested_value,
@@ -248,6 +250,10 @@ def update_account(
         existing.cash = update.cash
     if update.monthly_contribution is not None:
         existing.monthly_contribution = update.monthly_contribution
+    if update.projection_interval_years is not None:
+        existing.projection_interval_years = update.projection_interval_years
+    if update.projection_end_years is not None:
+        existing.projection_end_years = update.projection_end_years
         
     saved = account_repo.save(existing)
     return saved
