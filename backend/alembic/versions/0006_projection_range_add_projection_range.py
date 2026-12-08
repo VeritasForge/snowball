@@ -13,6 +13,7 @@ Create Date: 2026-12-09
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = '0006_projection_range'
