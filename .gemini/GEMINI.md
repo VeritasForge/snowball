@@ -17,6 +17,7 @@
     *   **Projection (`projection.py`)**: 월말 가격 → 월 수익률, 대응표 보충(`splice_returns`), 환율 반영(`to_krw`), 포트폴리오 과거 연 수익률(`calculate_annual_return`). 외부 의존 없는 순수 계산.
     *   **Proxy table (`proxy_table.py`)**: `PROXY_TABLE` — 짧은 과거를 가진 종목코드 → 보충 종목(`ProxyEntry`). 종목코드 정확 일치만 보충.
     *   `Account.monthly_contribution`: 계좌별 월 적립액. 엔티티는 값을 검증하지 않으며, 음수는 API의 계좌 수정 요청(`AccountUpdate`, `ge=0`)에서 거부된다.
+    *   `Account.projection_interval_years`(`ProjectionInterval` IntEnum 2/5/10, 기본 10)·`projection_end_years`(1~50, 기본 30): 전망 표의 간격과 끝 시점. 엔티티는 검증하지 않고 `AccountUpdate`가 허용 범위 밖 값을 거부한다. DB 컬럼은 check 제약 포함, 마이그레이션 `0006_projection_range`.
     *   `classify_code` (`projection.py`): 종목코드를 국내(원화) / 미국(달러) / 지원 안 함으로 나눈다. 지원 안 하는 코드(다른 거래소 접미사, `BTC-KRW` 같은 쌍, `N225`·`KOSPI` 같은 지수 별칭)는 외부 조회 없이 "시세 없음"으로 보고한다.
 
 *   **Use Cases (`src/snowball/use_cases`)**:
@@ -30,7 +31,7 @@
     *   **Persistence**: `SQLModelAssetRepository`, `SQLModelAccountRepository` (DB 접근).
     *   **External Interfaces**: `FinanceDataReader`를 이용한 실시간 주가 조회 어댑터, 과거 월말 가격 조회 어댑터(`FdrPriceHistoryProvider`, `external/price_history.py`; 동시 4개, 종목당 10초, 전체 25초 제한).
     *   **Monthly price storage**: `MonthlyPriceModel`/`PriceHistoryFetchModel` 테이블, `SqlAlchemyMonthlyPriceRepository` (월 1회 종목 전체 기간 재수신).
-    *   **Portfolio return API**: `POST /api/v1/finance/portfolio-return` (무로그인, 접속 주소별 제한 `PORTFOLIO_RETURN_RATE_LIMIT` 기본 `20/minute`, 최대 30종목). 계좌 수정 `PATCH /api/v1/accounts/{id}`는 `monthly_contribution`도 받음.
+    *   **Portfolio return API**: `POST /api/v1/finance/portfolio-return` (무로그인, 접속 주소별 제한 `PORTFOLIO_RETURN_RATE_LIMIT` 기본 `20/minute`, 최대 30종목). 계좌 수정 `PATCH /api/v1/accounts/{id}`는 `monthly_contribution`, `projection_interval_years`, `projection_end_years`도 받고 계좌 응답에도 실림.
 
 ### 1.2 Frontend (`frontend/`)
 *   **Components (`src/components/`)**:
@@ -42,10 +43,11 @@
     *   `CategorySelector`: 자산군(주식, 채권 등) 선택 UI.
     *   `DonutChart`: Asset allocation visualization using `recharts`. Shows portfolio breakdown including cash.
     *   `SummarySection`: Portfolio summary statistics (Total, P&L, Invested, Cash) in a responsive grid.
-    *   `FutureProjection`: 자산 목록 아래 10/20/30년 전망 표 + 월 적립액 입력 (`ProjectionChart` 포함).
-    *   `ProjectionChart`: 전망 성장 곡선 (`recharts`).
+    *   `FutureProjection`: 자산 목록 아래 전망 표 + 월 적립액 입력 + 간격 선택·끝 시점 입력(끝 시점은 입력란을 벗어나거나 Enter일 때 저장). 행이 6개를 넘으면 표는 280px 안에서 스크롤 (`ProjectionChart` 포함).
+    *   `ProjectionChart`: 전망 성장 곡선 (`recharts`). `labelYears`로 받은 연도에만 글자를 단다.
     *   `usePortfolioReturn` (`lib/hooks/`): 종목코드·목표 비중이 바뀔 때만 `portfolio-return` 요청.
-    *   `lib/projection.ts`: 미래 금액·지금 가치 계산, 금액 억/만 단위 포맷 (화면에서 계산).
+    *   `lib/projection.ts`: 미래 금액·지금 가치 계산, 금액 억/만 단위 포맷 (화면에서 계산). `buildHorizons`(간격의 배수 + 끝 시점), `pickLabelYears`(6개 초과 시 글자 솎기, 끝 시점은 항상 포함), 검증 함수·기본값을 내보낸다 (고정 `HORIZONS`는 없어짐).
+    *   `updateProjectionRange` (`lib/hooks/useAssetActions.ts`): 간격·끝 시점 저장. 비로그인 값은 `lib/store.ts`(zustand)에 둔다. 이 설정을 바꿔도 `portfolio-return` 요청은 나가지 않는다.
 
 *   **Features**:
     *   **Multi-Account**: 다중 계좌 지원 및 계좌 간 전환.
@@ -282,6 +284,7 @@ RED → GREEN → REFACTOR
 ---
 
 ## 5. Recent Changes
+- Feature: 전망 표 간격(2·5·10년)과 끝 시점(1~50년)을 계좌별로 저장 (`account.projection_interval_years`·`projection_end_years`, 마이그레이션 0006 — 새 코드를 띄우기 전에 `alembic upgrade head` 필수)
 - Feature: 미래 자산 전망 — 목표 비중의 과거 연 수익률(월말 가격 저장, 대응표로 짧은 과거 보충)로 10/20/30년 뒤 금액을 표·그래프로 표시 (`FutureProjection`, `POST /api/v1/finance/portfolio-return`)
 - DB: 월 적립액(`Account.monthly_contribution`)과 월말 가격 테이블 마이그레이션 추가 (새 코드를 띄우기 전에 `alembic upgrade head` 필수 — README 배포 순서 참고)
 - Docs: 대응표 추가 방법을 README.md에 기록 (`domain/proxy_table.py`)
