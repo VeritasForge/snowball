@@ -10,9 +10,11 @@ for _p in [str(_root), str(_root / "src")]:
 from datetime import datetime
 
 import typer
-from sqlmodel import Session, select
+from sqlalchemy.engine import URL
+from sqlmodel import Session, SQLModel, select
 
-from src.snowball.adapters.db.models import UserModel
+from scripts.demo_data import DEMO_ACCOUNTS, DEMO_EMAIL, DEMO_PASSWORD, DemoAccount
+from src.snowball.adapters.db.models import AccountModel, AssetModel, UserModel
 from src.snowball.adapters.db.repositories import SqlAlchemyAuthRepository, SqlAlchemyAssetRepository
 from src.snowball.adapters.external.market_data import RealMarketDataProvider
 from src.snowball.infrastructure.db import engine
@@ -64,6 +66,70 @@ def update_prices():
         use_case = UpdateAssetPricesUseCase(asset_repo, market_data)
         count = use_case.execute()
         typer.echo(f"✅ {count}개 자산 현재가 갱신 완료")
+
+
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def is_local_database(url: URL) -> bool:
+    """SQLite 파일이거나 이 컴퓨터의 DB 서버인지."""
+    return url.get_backend_name() == "sqlite" or url.host in _LOCAL_HOSTS
+
+
+def _add_demo_account(session: Session, user: UserModel, demo: DemoAccount) -> None:
+    account = AccountModel(
+        name=demo.name,
+        cash=demo.cash,
+        monthly_contribution=demo.monthly_contribution,
+        projection_interval_years=int(demo.projection_interval_years),
+        projection_end_years=demo.projection_end_years,
+        user_id=user.id,
+    )
+    account.assets = [
+        AssetModel(
+            name=a.name, code=a.code, category=a.category,
+            target_weight=a.target_weight, current_price=a.current_price,
+            avg_price=a.avg_price, quantity=a.quantity,
+        )
+        for a in demo.assets
+    ]
+    session.add(account)
+
+
+@app.command()
+def seed_demo():
+    """로컬 DB에 확인용 데모 계정과 계좌를 넣는다 (여러 번 실행해도 안전)"""
+    if not is_local_database(engine.url):
+        typer.echo(
+            "❌ 로컬 DB(SQLite 또는 localhost)에서만 실행할 수 있습니다. "
+            "데모 계정은 비밀번호가 공개돼 있어 공용 DB에 넣지 않습니다.",
+            err=True,
+        )
+        raise typer.Exit(1)
+
+    # 서버를 한 번도 띄우지 않은 새 DB에서도 바로 쓸 수 있게 표를 먼저 만든다 (서버 시작 때와 같은 동작).
+    SQLModel.metadata.create_all(engine)
+    with Session(engine) as session:
+        user = session.exec(select(UserModel).where(UserModel.email == DEMO_EMAIL)).first()
+        if not user:
+            user = UserModel(
+                email=DEMO_EMAIL,
+                password_hash=PasswordHasher.get_password_hash(DEMO_PASSWORD),
+            )
+            session.add(user)
+            session.commit()
+            session.refresh(user)
+
+        existing = set(
+            session.exec(select(AccountModel.name).where(AccountModel.user_id == user.id)).all()
+        )
+        added = [demo for demo in DEMO_ACCOUNTS if demo.name not in existing]
+        for demo in added:
+            _add_demo_account(session, user, demo)
+        session.commit()
+
+    typer.echo(f"✅ 데모 계좌 {len(added)}개 추가 (이미 있던 계좌 {len(DEMO_ACCOUNTS) - len(added)}개는 그대로 둠)")
+    typer.echo(f"   로그인: {DEMO_EMAIL} / {DEMO_PASSWORD}")
 
 
 if __name__ == "__main__":
