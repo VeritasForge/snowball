@@ -1,4 +1,3 @@
-export const HORIZONS = [10, 20, 30] as const;
 export const INFLATION_RATE = 0.025;
 export const SHORT_PERIOD_YEARS = 10;
 export const HIGH_RETURN_THRESHOLD = 0.15;

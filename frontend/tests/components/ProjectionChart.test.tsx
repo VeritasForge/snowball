@@ -11,7 +11,7 @@ vi.mock('recharts', () => ({
   ResponsiveContainer: ({ children }: Kids) => <div data-testid="responsive-container">{children}</div>,
   ComposedChart: ({ children }: Kids) => <div data-testid="chart">{children}</div>,
   CartesianGrid: () => null,
-  XAxis: ({ tickFormatter }: { tickFormatter: Fmt }) => <div data-testid="x-axis">{tickFormatter(0)}|{tickFormatter(10)}</div>,
+  XAxis: ({ tickFormatter, ticks }: { tickFormatter: Fmt; ticks?: number[] }) => <div data-testid="x-axis" data-ticks={ticks?.join(',')}>{tickFormatter(0)}|{tickFormatter(10)}</div>,
   YAxis: ({ tickFormatter, width }: { tickFormatter: Fmt; width: number }) => (
     <div data-testid="y-axis" data-width={width}>{tickFormatter(100_000_000)}|{tickFormatter(85_000_000)}</div>
   ),
@@ -95,6 +95,7 @@ describe('ProjectionChart', () => {
     const short = buildGrowthSeries(10_000_000, 0.07, 500_000, 12);
     render(<ProjectionChart series={short} showContribution labelYears={[5, 10, 12]} />);
     expect(screen.getByRole('img', { name: '12년 자산 성장 그래프' })).toBeInTheDocument();
+    expect(screen.getByTestId('x-axis')).toHaveAttribute('data-ticks', '0,5,10,12');
   });
 
   it('labelYears 지점에만 금액을 적는다', () => {

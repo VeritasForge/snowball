@@ -43,7 +43,7 @@ export default function Home() {
 
   const {
     accounts, fetchAccounts, replaceAccount, isGuest, isLoading,
-    addAsset, updateAsset, deleteAsset, updateCash, updateMonthlyContribution, fetchAssetInfo,
+    addAsset, updateAsset, deleteAsset, updateCash, updateMonthlyContribution, updateProjectionRange, fetchAssetInfo,
     createAccount: apiCreateAccount,
     updateAccountName: apiUpdateAccountName,
     deleteAccount: apiDeleteAccount,
@@ -203,7 +203,7 @@ export default function Home() {
               onOpenPresetManager={() => setIsPresetModalOpen(true)}
               showToast={showToast}
             />
-            <FutureProjection key={`projection-${activeAccount.id}`} account={activeAccount} onUpdateMonthlyContribution={updateMonthlyContribution} />
+            <FutureProjection key={`projection-${activeAccount.id}`} account={activeAccount} onUpdateMonthlyContribution={updateMonthlyContribution} onUpdateProjectionRange={updateProjectionRange} />
           </div>
           <div className="w-full 2xl:w-[550px] shrink-0">
             <div className="2xl:sticky 2xl:top-6">

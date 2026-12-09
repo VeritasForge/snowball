@@ -75,6 +75,7 @@ const createBaseMockReturn = () => ({
   deleteAsset: vi.fn(),
   updateCash: vi.fn(),
   updateMonthlyContribution: vi.fn(),
+  updateProjectionRange: vi.fn(),
   fetchAssetInfo: vi.fn(),
   createAccount: vi.fn(),
   updateAccountName: vi.fn(),
@@ -117,6 +118,17 @@ describe('Home Page Integration', () => {
     expect(table.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.type(screen.getByLabelText('월 적립액'), '5');
     expect(updateMonthlyContribution).toHaveBeenCalledWith(1, '5');
+  });
+
+  it('[Happy] 전망 간격 선택이 updateProjectionRange 로 연결된다', async () => {
+    const updateProjectionRange = vi.fn();
+    mockUsePortfolioData.mockReturnValue(createMockReturn({
+      accounts: [{ ...mockAccount, assets: [HOLD_ASSET], total_asset_value: 700000 }],
+      updateProjectionRange,
+    }));
+    render(<Home />);
+    await userEvent.click(screen.getByRole('radio', { name: '2년' }));
+    expect(updateProjectionRange).toHaveBeenCalledWith(1, { projection_interval_years: 2 });
   });
 
   it('[Regression] 요약 카드와 전망 영역이 같은 key를 쓰지 않는다', () => {
