@@ -269,4 +269,22 @@ describe('useAccounts — 폴링 깜빡임 수정', () => {
     // Then: fetchAccounts 참조 불변
     expect(result.current.fetchAccounts).toBe(initialFetchAccounts);
   });
+
+  test.each([
+    [{ projectionIntervalYears: 3, projectionEndYears: 30 }, 10, 30],
+    [{ projectionIntervalYears: 2, projectionEndYears: 0 }, 2, 30],
+    [{ projectionIntervalYears: 2, projectionEndYears: 99 }, 2, 30],
+    [{ projectionIntervalYears: '2', projectionEndYears: 12.5 }, 10, 30],
+  ])('[Boundary] 게스트: 저장소의 전망 설정 %o 이 허용 범위 밖이면 기본값으로 바꾼다', async (stored, interval, end) => {
+    // Given: 허용 범위 밖 값이 저장소에 들어 있다
+    usePortfolioStore.setState(stored as unknown as Partial<ReturnType<typeof usePortfolioStore.getState>>);
+
+    // When
+    const { result } = renderHook(() => useAccounts(true));
+    await act(async () => { await result.current.fetchAccounts(); });
+
+    // Then
+    expect(result.current.accounts[0].projection_interval_years).toBe(interval);
+    expect(result.current.accounts[0].projection_end_years).toBe(end);
+  });
 });

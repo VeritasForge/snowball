@@ -20,6 +20,9 @@ export const usePortfolioData = (options?: { onError?: (msg: string) => void }) 
     isGuest, getAuthToken, accounts, setAccounts, fetchAccounts, markMutation,
   });
 
+  // Read saved guest data back (store uses skipHydration). Re-running is harmless.
+  useEffect(() => { usePortfolioStore.persist.rehydrate(); }, []);
+
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { fetchAccounts(); }, [isGuest, token]);
 

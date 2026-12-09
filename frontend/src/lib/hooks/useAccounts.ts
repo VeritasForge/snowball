@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useRef, startTransition } from 'react
 import { Account, Asset } from '../../types';
 import { usePortfolioStore, Asset as StoreAsset } from '../store';
 import { fetchWithAuth } from '../fetchWithAuth';
+import { DEFAULT_END_YEARS, DEFAULT_INTERVAL_YEARS, isValidEndYears, isValidInterval } from '../projection';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1';
 
@@ -80,8 +81,11 @@ export function useAccounts(isGuest: boolean, onError?: (msg: string) => void) {
         const guestAccount: Account = {
           id: -1, name: '게스트 포트폴리오', cash,
           monthly_contribution: monthlyContribution,
-          projection_interval_years: storeProjectionIntervalRef.current,
-          projection_end_years: storeProjectionEndRef.current,
+          // localStorage can hold anything: fall back to defaults when out of range.
+          projection_interval_years: isValidInterval(storeProjectionIntervalRef.current)
+            ? storeProjectionIntervalRef.current : DEFAULT_INTERVAL_YEARS,
+          projection_end_years: isValidEndYears(storeProjectionEndRef.current)
+            ? storeProjectionEndRef.current : DEFAULT_END_YEARS,
           assets: guestAssets, total_asset_value: totalValue,
           total_invested_value: totalInvested, total_pl_amount: totalPl,
           total_pl_rate: totalInvested > 0 ? (totalPl / totalInvested) * 100 : 0,
