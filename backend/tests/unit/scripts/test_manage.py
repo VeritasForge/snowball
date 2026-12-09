@@ -261,3 +261,73 @@ def test_seed_demo_creates_tables_in_a_brand_new_database():
     # Then
     assert result.exit_code == 0
     assert set(_demo_accounts(fresh)) == {a.name for a in DEMO_ACCOUNTS}
+
+
+# --- seed-demo --on-first-run (used by `make be`) -----------------------------
+
+def test_seed_demo_on_first_run_fills_a_database_without_the_demo_user(db_engine):
+    from scripts.demo_data import DEMO_ACCOUNTS, DEMO_EMAIL
+
+    with patch("scripts.manage.engine", db_engine):
+        result = runner.invoke(app, ["seed-demo", "--on-first-run"])
+
+    assert result.exit_code == 0
+    assert DEMO_EMAIL in result.output
+    assert set(_demo_accounts(db_engine)) == {a.name for a in DEMO_ACCOUNTS}
+
+
+def test_seed_demo_on_first_run_does_not_bring_back_a_deleted_account(db_engine):
+    # Given: demo data was seeded once and the user then deleted one demo account
+    from sqlmodel import select
+    from src.snowball.adapters.db.models import AccountModel
+    from scripts.demo_data import DEMO_ACCOUNTS
+
+    with patch("scripts.manage.engine", db_engine):
+        runner.invoke(app, ["seed-demo", "--on-first-run"])
+    deleted = DEMO_ACCOUNTS[0].name
+    with Session(db_engine) as session:
+        session.delete(session.exec(select(AccountModel).where(AccountModel.name == deleted)).one())
+        session.commit()
+
+    # When: the server is started again
+    with patch("scripts.manage.engine", db_engine):
+        result = runner.invoke(app, ["seed-demo", "--on-first-run"])
+
+    # Then
+    assert result.exit_code == 0
+    assert deleted not in _demo_accounts(db_engine)
+    assert len(_demo_accounts(db_engine)) == len(DEMO_ACCOUNTS) - 1
+
+
+def test_seed_demo_without_the_flag_still_restores_a_deleted_account(db_engine):
+    from sqlmodel import select
+    from src.snowball.adapters.db.models import AccountModel
+    from scripts.demo_data import DEMO_ACCOUNTS
+
+    with patch("scripts.manage.engine", db_engine):
+        runner.invoke(app, ["seed-demo"])
+    with Session(db_engine) as session:
+        session.delete(
+            session.exec(select(AccountModel).where(AccountModel.name == DEMO_ACCOUNTS[0].name)).one()
+        )
+        session.commit()
+
+    with patch("scripts.manage.engine", db_engine):
+        runner.invoke(app, ["seed-demo"])
+
+    assert set(_demo_accounts(db_engine)) == {a.name for a in DEMO_ACCOUNTS}
+
+
+def test_seed_demo_on_first_run_skips_a_non_local_database_without_failing():
+    # `make be` must still start the server when DATABASE_URL points elsewhere.
+    from sqlalchemy.engine import make_url
+    from unittest.mock import MagicMock
+
+    remote = MagicMock()
+    remote.url = make_url("postgresql://user:pw@ep-example.neon.tech/neondb")
+    with patch("scripts.manage.engine", remote):
+        result = runner.invoke(app, ["seed-demo", "--on-first-run"])
+
+    assert result.exit_code == 0
+    assert "건너뜁니다" in result.output
+    remote.connect.assert_not_called()

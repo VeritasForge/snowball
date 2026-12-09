@@ -97,9 +97,17 @@ def _add_demo_account(session: Session, user: UserModel, demo: DemoAccount) -> N
 
 
 @app.command()
-def seed_demo():
+def seed_demo(
+    on_first_run: bool = typer.Option(
+        False, "--on-first-run",
+        help="데모 계정이 아직 없을 때만 넣고, 로컬 DB가 아니면 건너뛴다 (서버 실행 명령용)",
+    ),
+):
     """로컬 DB에 확인용 데모 계정과 계좌를 넣는다 (여러 번 실행해도 안전)"""
     if not is_local_database(engine.url):
+        if on_first_run:
+            typer.echo("ℹ️  로컬 DB가 아니어서 데모 데이터를 건너뜁니다.")
+            return
         typer.echo(
             "❌ 로컬 DB(SQLite 또는 localhost)에서만 실행할 수 있습니다. "
             "데모 계정은 비밀번호가 공개돼 있어 공용 DB에 넣지 않습니다.",
@@ -111,6 +119,9 @@ def seed_demo():
     SQLModel.metadata.create_all(engine)
     with Session(engine) as session:
         user = session.exec(select(UserModel).where(UserModel.email == DEMO_EMAIL)).first()
+        if user and on_first_run:
+            # 이미 한 번 넣었다. 그 뒤에 지우거나 고친 계좌를 되살리지 않는다.
+            return
         if not user:
             user = UserModel(
                 email=DEMO_EMAIL,
