@@ -78,20 +78,30 @@ function PresentValue({ amount, years }: { amount: number; years: number }) {
   return <div className="text-xs text-muted">지금 가치로 약 {formatKoreanAmount(presentValue(amount, years))}</div>;
 }
 
-const RADIO = 'px-2 py-1 text-sm rounded border';
+const RADIO = 'px-2 py-1 text-sm rounded border cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent';
 
-function IntervalSelect({ value, onSelect }: { value: number; onSelect: (years: ProjectionInterval) => void }) {
+function IntervalSelect({ accountId, value, onSelect }: {
+  accountId: number; value: number; onSelect: (years: ProjectionInterval) => void;
+}) {
+  const labelId = `interval-label-${accountId}`;
   return (
-    <div role="radiogroup" aria-label="간격" className="flex items-center gap-1">
-      {INTERVAL_OPTIONS.map((years) => (
-        <button
-          key={years} type="button" role="radio" aria-checked={value === years}
-          onClick={() => value !== years && onSelect(years)}
-          className={`${RADIO} ${value === years ? 'border-accent text-accent font-bold' : 'border-border text-muted hover:bg-secondary'}`}
-        >
-          {years}년
-        </button>
-      ))}
+    <div className="flex items-center gap-2 text-sm text-muted">
+      <span id={labelId}>간격</span>
+      <div role="radiogroup" aria-labelledby={labelId} className="flex items-center gap-1">
+        {INTERVAL_OPTIONS.map((years) => (
+          <label
+            key={years}
+            className={`${RADIO} ${value === years ? 'border-accent text-accent font-bold' : 'border-border text-muted hover:bg-secondary'}`}
+          >
+            <input
+              type="radio" name={`projection-interval-${accountId}`} className="sr-only"
+              checked={value === years}
+              onChange={() => value !== years && onSelect(years)}
+            />
+            {years}년
+          </label>
+        ))}
+      </div>
     </div>
   );
 }
@@ -111,16 +121,16 @@ function EndYearInput({ value, onCommit }: { value: number; onCommit: (years: nu
     else setDraft(String(value));
   };
   return (
-    <label className="flex items-center gap-2 text-sm text-muted">
+    <div className="flex items-center gap-2 text-sm text-muted">
       <input
-        aria-label="끝 시점" inputMode="numeric" value={draft}
+        aria-label="끝 시점 (년 뒤까지)" inputMode="numeric" value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => e.key === 'Enter' && commit()}
         className="w-12 text-right font-bold border-b-2 border-warning/50 focus:border-warning outline-none bg-transparent text-foreground font-mono tabular-nums"
       />
       년 뒤까지
-    </label>
+    </div>
   );
 }
 
@@ -180,7 +190,7 @@ export function FutureProjection({ account, onUpdateMonthlyContribution, onUpdat
               <span><span aria-hidden="true">┄</span> 그냥 두면</span>
             </p>
           </div>
-          <div className="lg:w-[420px] shrink-0 overflow-x-auto overflow-y-auto max-h-[280px]">
+          <div className="lg:w-[420px] shrink-0 overflow-x-auto overflow-y-auto max-h-[360px]">
             <ProjectionTable start={account.total_asset_value} annualReturn={ok.annual_return} monthly={monthly} horizons={horizons} />
           </div>
         </div>
@@ -200,6 +210,7 @@ export function FutureProjection({ account, onUpdateMonthlyContribution, onUpdat
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <h3 id="future-projection-title" className="text-muted text-sm font-medium">미래 자산 전망</h3>
         <IntervalSelect
+          accountId={account.id}
           value={interval}
           onSelect={(years) => onUpdateProjectionRange(account.id, { projection_interval_years: years })}
         />

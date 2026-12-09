@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { FutureProjection } from '../../src/components/FutureProjection';
 import type { Account, PortfolioReturn } from '../../src/types';
@@ -308,10 +309,10 @@ describe('FutureProjection', () => {
       expect(labelYears.at(-1)).toBe(50);
     });
 
-    it('표는 최대 높이 280px에서 세로로 스크롤하고 머리행은 고정한다', () => {
+    it('표는 최대 높이 360px에서 세로로 스크롤하고 머리행은 고정한다', () => {
       renderWith();
       const wrapper = screen.getByRole('table').parentElement!;
-      expect(wrapper).toHaveClass('max-h-[280px]', 'overflow-y-auto');
+      expect(wrapper).toHaveClass('max-h-[360px]', 'overflow-y-auto');
       expect(screen.getByRole('columnheader', { name: '그냥 두면' })).toHaveClass('sticky', 'top-0');
     });
 
@@ -320,7 +321,7 @@ describe('FutureProjection', () => {
       const order = [
         screen.getByRole('heading', { name: '미래 자산 전망' }),
         screen.getByRole('radiogroup', { name: '간격' }),
-        screen.getByLabelText('끝 시점'),
+        screen.getByLabelText('끝 시점 (년 뒤까지)'),
         screen.getByLabelText('월 적립액'),
       ];
       for (let i = 0; i < order.length - 1; i += 1) {
@@ -332,9 +333,9 @@ describe('FutureProjection', () => {
     it('간격은 2·5·10년 라디오이고 저장된 값이 선택돼 있다', () => {
       renderWith({ projection_interval_years: 5 });
       const radios = screen.getAllByRole('radio');
-      expect(radios.map((r) => r.textContent)).toEqual(['2년', '5년', '10년']);
-      expect(screen.getByRole('radio', { name: '5년' })).toHaveAttribute('aria-checked', 'true');
-      expect(screen.getByRole('radio', { name: '2년' })).toHaveAttribute('aria-checked', 'false');
+      expect(radios.map((r) => r.closest('label')!.textContent)).toEqual(['2년', '5년', '10년']);
+      expect(screen.getByRole('radio', { name: '5년' })).toBeChecked();
+      expect(screen.getByRole('radio', { name: '2년' })).not.toBeChecked();
     });
 
     it('간격 "2년"을 누르면 onUpdateProjectionRange(계좌 id, {projection_interval_years: 2})', () => {
@@ -352,16 +353,42 @@ describe('FutureProjection', () => {
 
     it('끝 시점에 12를 넣고 벗어나면 onUpdateProjectionRange(계좌 id, {projection_end_years: 12})', () => {
       const { onRange } = renderWith();
-      const input = screen.getByLabelText('끝 시점');
+      const input = screen.getByLabelText('끝 시점 (년 뒤까지)');
       fireEvent.change(input, { target: { value: '12' } });
       fireEvent.blur(input);
       expect(onRange).toHaveBeenCalledTimes(1);
       expect(onRange).toHaveBeenCalledWith(1, { projection_end_years: 12 });
     });
 
+    it('간격 앞에 보이는 "간격" 글자가 있다', () => {
+      renderWith();
+      expect(screen.getByText('간격')).toBeVisible();
+    });
+
+    it('10년을 고른 채 ArrowLeft 를 누르면 5년이 선택되고 콜백을 부른다', async () => {
+      const { onRange } = renderWith();
+      await userEvent.click(screen.getByRole('radio', { name: '10년' }));
+      screen.getByRole('radio', { name: '10년' }).focus();
+      await userEvent.keyboard('{ArrowLeft}');
+      expect(onRange).toHaveBeenCalledTimes(1);
+      expect(onRange).toHaveBeenCalledWith(1, { projection_interval_years: 5 });
+    });
+
+    it('끝 시점에서 Enter 후 벗어나도 한 번만 보낸다', () => {
+      const onRange = vi.fn();
+      const props = { onUpdateMonthlyContribution: vi.fn(), onUpdateProjectionRange: onRange };
+      const { rerender } = render(<FutureProjection account={makeAccount()} {...props} />);
+      const input = screen.getByLabelText('끝 시점 (년 뒤까지)');
+      fireEvent.change(input, { target: { value: '12' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      rerender(<FutureProjection account={makeAccount({ projection_end_years: 12 })} {...props} />);
+      fireEvent.blur(screen.getByLabelText('끝 시점 (년 뒤까지)'));
+      expect(onRange).toHaveBeenCalledTimes(1);
+    });
+
     it('끝 시점에서 Enter 를 눌러도 반영한다', () => {
       const { onRange } = renderWith();
-      const input = screen.getByLabelText('끝 시점');
+      const input = screen.getByLabelText('끝 시점 (년 뒤까지)');
       fireEvent.change(input, { target: { value: '12' } });
       fireEvent.keyDown(input, { key: 'Enter' });
       expect(onRange).toHaveBeenCalledWith(1, { projection_end_years: 12 });
@@ -369,7 +396,7 @@ describe('FutureProjection', () => {
 
     it('Enter 외의 키는 반영하지 않는다', () => {
       const { onRange } = renderWith();
-      const input = screen.getByLabelText('끝 시점');
+      const input = screen.getByLabelText('끝 시점 (년 뒤까지)');
       fireEvent.change(input, { target: { value: '12' } });
       fireEvent.keyDown(input, { key: 'a' });
       expect(onRange).not.toHaveBeenCalled();
@@ -377,7 +404,7 @@ describe('FutureProjection', () => {
 
     it('입력하는 동안에는 호출하지 않는다', () => {
       const { onRange } = renderWith();
-      const input = screen.getByLabelText('끝 시점');
+      const input = screen.getByLabelText('끝 시점 (년 뒤까지)');
       fireEvent.change(input, { target: { value: '1' } });
       fireEvent.change(input, { target: { value: '12' } });
       expect(input).toHaveValue('12');
@@ -386,7 +413,7 @@ describe('FutureProjection', () => {
 
     it.each(['', '0', '51', '12.5', 'abc'])('끝 시점 "%s" 는 호출하지 않고 이전 값으로 되돌린다', (typed) => {
       const { onRange } = renderWith();
-      const input = screen.getByLabelText('끝 시점');
+      const input = screen.getByLabelText('끝 시점 (년 뒤까지)');
       fireEvent.change(input, { target: { value: typed } });
       fireEvent.blur(input);
       expect(onRange).not.toHaveBeenCalled();
@@ -395,7 +422,7 @@ describe('FutureProjection', () => {
 
     it('앞뒤 공백은 무시하고 숫자만 받는다', () => {
       const { onRange } = renderWith();
-      const input = screen.getByLabelText('끝 시점');
+      const input = screen.getByLabelText('끝 시점 (년 뒤까지)');
       fireEvent.change(input, { target: { value: ' 7 ' } });
       fireEvent.blur(input);
       expect(onRange).toHaveBeenCalledWith(1, { projection_end_years: 7 });
@@ -403,7 +430,7 @@ describe('FutureProjection', () => {
 
     it('끝 시점을 같은 값으로 두고 벗어나면 호출하지 않는다', () => {
       const { onRange } = renderWith();
-      const input = screen.getByLabelText('끝 시점');
+      const input = screen.getByLabelText('끝 시점 (년 뒤까지)');
       fireEvent.change(input, { target: { value: '30' } });
       fireEvent.blur(input);
       expect(onRange).not.toHaveBeenCalled();
@@ -414,7 +441,7 @@ describe('FutureProjection', () => {
       const props = { onUpdateMonthlyContribution: vi.fn(), onUpdateProjectionRange: vi.fn() };
       const { rerender } = render(<FutureProjection account={account} {...props} />);
       rerender(<FutureProjection account={{ ...account, projection_end_years: 12 }} {...props} />);
-      expect(screen.getByLabelText('끝 시점')).toHaveValue('12');
+      expect(screen.getByLabelText('끝 시점 (년 뒤까지)')).toHaveValue('12');
     });
 
     it('고수익 경고에 끝 시점을 적는다', () => {
@@ -429,20 +456,20 @@ describe('FutureProjection', () => {
       } as unknown as Account;
       render(<FutureProjection account={account} onUpdateMonthlyContribution={vi.fn()} onUpdateProjectionRange={vi.fn()} />);
       expect(rowYears()).toEqual(['10년 뒤', '20년 뒤', '30년 뒤']);
-      expect(screen.getByRole('radio', { name: '10년' })).toHaveAttribute('aria-checked', 'true');
-      expect(screen.getByLabelText('끝 시점')).toHaveValue('30');
+      expect(screen.getByRole('radio', { name: '10년' })).toBeChecked();
+      expect(screen.getByLabelText('끝 시점 (년 뒤까지)')).toHaveValue('30');
     });
 
     it('자산이 없어도 간격과 끝 시점 입력은 보인다', () => {
       renderWith({ assets: [] });
       expect(screen.getByRole('radiogroup', { name: '간격' })).toBeInTheDocument();
-      expect(screen.getByLabelText('끝 시점')).toBeInTheDocument();
+      expect(screen.getByLabelText('끝 시점 (년 뒤까지)')).toBeInTheDocument();
     });
 
     it('계산 중이거나 오류여도 입력은 보인다', () => {
       mockUsePortfolioReturn.mockReturnValue({ phase: 'loading', result: null, retry: vi.fn() });
       const { unmount } = renderWith();
-      expect(screen.getByLabelText('끝 시점')).toBeInTheDocument();
+      expect(screen.getByLabelText('끝 시점 (년 뒤까지)')).toBeInTheDocument();
       unmount();
       mockUsePortfolioReturn.mockReturnValue({ phase: 'error', result: null, retry: vi.fn() });
       renderWith();
