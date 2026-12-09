@@ -43,7 +43,7 @@
     *   `CategorySelector`: 자산군(주식, 채권 등) 선택 UI.
     *   `DonutChart`: Asset allocation visualization using `recharts`. Shows portfolio breakdown including cash.
     *   `SummarySection`: Portfolio summary statistics (Total, P&L, Invested, Cash) in a responsive grid.
-    *   `FutureProjection`: 자산 목록 아래 전망 표 + 월 적립액 입력 + 간격 선택·끝 시점 입력(끝 시점은 입력란을 벗어나거나 Enter일 때 저장). 행이 6개를 넘으면 표는 280px 안에서 스크롤 (`ProjectionChart` 포함).
+    *   `FutureProjection`: 자산 목록 아래 전망 표 + 월 적립액 입력 + 간격 선택·끝 시점 입력(끝 시점은 입력란을 벗어나거나 Enter일 때 저장). 표는 최대 360px 높이에서 세로 스크롤 (`ProjectionChart` 포함).
     *   `ProjectionChart`: 전망 성장 곡선 (`recharts`). `labelYears`로 받은 연도에만 글자를 단다.
     *   `usePortfolioReturn` (`lib/hooks/`): 종목코드·목표 비중이 바뀔 때만 `portfolio-return` 요청.
     *   `lib/projection.ts`: 미래 금액·지금 가치 계산, 금액 억/만 단위 포맷 (화면에서 계산). `buildHorizons`(간격의 배수 + 끝 시점), `pickLabelYears`(6개 초과 시 글자 솎기, 끝 시점은 항상 포함), 검증 함수·기본값을 내보낸다 (고정 `HORIZONS`는 없어짐).
