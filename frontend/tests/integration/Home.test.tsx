@@ -123,7 +123,7 @@ describe('Home Page Integration', () => {
   it('[Happy] 전망 간격 선택이 updateProjectionRange 로 연결된다', async () => {
     const updateProjectionRange = vi.fn();
     mockUsePortfolioData.mockReturnValue(createMockReturn({
-      accounts: [{ ...mockAccount, assets: [HOLD_ASSET], total_asset_value: 700000 }],
+      accounts: [mockAccount],
       updateProjectionRange,
     }));
     render(<Home />);

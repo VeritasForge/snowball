@@ -112,8 +112,10 @@ def test_patch_account_updates_projection_range(client: TestClient):
         json={"projection_interval_years": 2, "projection_end_years": 10},
     )
 
-    # Then the values are saved and returned on the next read
+    # Then the values are returned in the response and on the next read
     assert res.status_code == HTTPStatus.OK
+    assert res.json()["projection_interval_years"] == 2
+    assert res.json()["projection_end_years"] == 10
     account = client.get("/accounts").json()[0]
     assert account["projection_interval_years"] == 2
     assert account["projection_end_years"] == 10

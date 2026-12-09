@@ -637,9 +637,10 @@ def test_0006_rejects_out_of_range_projection_values(tmp_path: Path, assignment:
 
 def test_create_all_db_stamped_at_0005_upgrades_to_head(tmp_path: Path):
     # Given: create_all already made the projection columns
-    import src.snowball.adapters.db.models  # noqa: F401  registers every model
     from sqlalchemy import create_engine
     from sqlmodel import SQLModel
+
+    import src.snowball.adapters.db.models  # noqa: F401  registers every model
 
     db_url = f"sqlite:///{tmp_path / 'create_all_0005.db'}"
     engine = create_engine(db_url)

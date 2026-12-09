@@ -645,10 +645,16 @@ describe('useAssetActions', () => {
 
   test('[Error] updateProjectionRange: fetch 실패해도 예외가 나오지 않는다', async () => {
     global.fetch = vi.fn().mockRejectedValue(new Error('Network error'));
-    const { result } = renderActions(false, 'valid-token');
-    await act(async () => {
-      await expect(result.current.updateProjectionRange(1, { projection_end_years: 12 })).resolves.not.toThrow();
-    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { result } = renderActions(false, 'valid-token');
+      await act(async () => {
+        await expect(result.current.updateProjectionRange(1, { projection_end_years: 12 })).resolves.not.toThrow();
+      });
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   // ---- fetchAssetInfo ----
