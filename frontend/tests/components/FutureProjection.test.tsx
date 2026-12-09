@@ -24,7 +24,7 @@ const asset = {
 };
 
 const makeAccount = (over: Partial<Account> = {}): Account => ({
-  id: 1, name: 'A', cash: 0, monthly_contribution: 500_000, assets: [asset],
+  id: 1, name: 'A', cash: 0, monthly_contribution: 500_000, projection_interval_years: 10, projection_end_years: 30, assets: [asset],
   total_asset_value: 10_000_000, total_invested_value: 1, total_pl_amount: 0, total_pl_rate: 0,
   ...over,
 });

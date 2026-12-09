@@ -16,7 +16,7 @@ export const usePortfolioData = (options?: { onError?: (msg: string) => void }) 
   const getAuthToken = useCallback(() => token ?? localStorage.getItem('access_token'), [token]);
 
   const { accounts, setAccounts, isLoading, fetchAccounts, replaceAccount, markMutation } = useAccounts(isGuest, options?.onError);
-  const { addAsset, updateAsset, deleteAsset, updateCash, updateMonthlyContribution, fetchAssetInfo } = useAssetActions({
+  const { addAsset, updateAsset, deleteAsset, updateCash, updateMonthlyContribution, updateProjectionRange, fetchAssetInfo } = useAssetActions({
     isGuest, getAuthToken, accounts, setAccounts, fetchAccounts, markMutation,
   });
 
@@ -27,7 +27,9 @@ export const usePortfolioData = (options?: { onError?: (msg: string) => void }) 
   const storeAssets = usePortfolioStore(state => state.assets);
   const storeCash = usePortfolioStore(state => state.cash);
   const storeMonthlyContribution = usePortfolioStore(state => state.monthlyContribution);
-  useEffect(() => { if (isGuest) fetchAccounts(); }, [storeAssets, storeCash, storeMonthlyContribution, isGuest]);
+  const storeProjectionInterval = usePortfolioStore(state => state.projectionIntervalYears);
+  const storeProjectionEnd = usePortfolioStore(state => state.projectionEndYears);
+  useEffect(() => { if (isGuest) fetchAccounts(); }, [storeAssets, storeCash, storeMonthlyContribution, storeProjectionInterval, storeProjectionEnd, isGuest]);
 
   const createAccount = async (name: string) => {
     if (isGuest) return { success: false, message: '게스트 모드에서는 계좌를 추가할 수 없습니다.' };
@@ -73,7 +75,7 @@ export const usePortfolioData = (options?: { onError?: (msg: string) => void }) 
 
   return {
     accounts, fetchAccounts, replaceAccount, isGuest, isLoading,
-    addAsset, updateAsset, deleteAsset, updateCash, updateMonthlyContribution, fetchAssetInfo,
+    addAsset, updateAsset, deleteAsset, updateCash, updateMonthlyContribution, updateProjectionRange, fetchAssetInfo,
     createAccount, updateAccountName, deleteAccount,
   };
 };

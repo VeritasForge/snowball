@@ -165,6 +165,14 @@ describe('useAccounts — 폴링 깜빡임 수정', () => {
     expect(result.current.accounts[0].monthly_contribution).toBe(300000);
   });
 
+  test('[Happy] 게스트 계좌에 저장소의 간격과 끝 시점을 싣는다', async () => {
+    usePortfolioStore.setState({ projectionIntervalYears: 2, projectionEndYears: 10 });
+    const { result } = renderHook(() => useAccounts(true));
+    await act(async () => { await result.current.fetchAccounts(); });
+    expect(result.current.accounts[0].projection_interval_years).toBe(2);
+    expect(result.current.accounts[0].projection_end_years).toBe(10);
+  });
+
   // [Boundary] isGuest=true + 빈 store → 0값 게스트 계좌 (crash 없음)
   test('[Boundary] isGuest=true + 빈 store → 0값 게스트 계좌 정상 반환', async () => {
     // Given: 게스트 모드, store 비어있음 (beforeEach에서 reset됨)

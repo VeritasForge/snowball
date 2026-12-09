@@ -1,3 +1,5 @@
+import type { ProjectionInterval } from './lib/projection';
+
 export interface Asset {
   id: number;
   account_id: number;
@@ -21,11 +23,18 @@ export interface Asset {
   action_quantity: number;
 }
 
+export type ProjectionRangePatch = {
+  projection_interval_years?: ProjectionInterval;
+  projection_end_years?: number;
+};
+
 export interface Account {
   id: number;
   name: string;
   cash: number;
   monthly_contribution: number;
+  projection_interval_years: ProjectionInterval;
+  projection_end_years: number;
   assets: Asset[];
 
   // Computed Summary

@@ -32,6 +32,8 @@ export function useAccounts(isGuest: boolean, onError?: (msg: string) => void) {
   const storeAssets = usePortfolioStore(state => state.assets);
   const storeCash = usePortfolioStore(state => state.cash);
   const storeMonthlyContribution = usePortfolioStore(state => state.monthlyContribution);
+  const storeProjectionInterval = usePortfolioStore(state => state.projectionIntervalYears);
+  const storeProjectionEnd = usePortfolioStore(state => state.projectionEndYears);
 
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -47,11 +49,15 @@ export function useAccounts(isGuest: boolean, onError?: (msg: string) => void) {
   const storeAssetsRef = useRef(storeAssets);
   const storeCashRef = useRef(storeCash);
   const storeMonthlyContributionRef = useRef(storeMonthlyContribution);
+  const storeProjectionIntervalRef = useRef(storeProjectionInterval);
+  const storeProjectionEndRef = useRef(storeProjectionEnd);
   const onErrorRef = useRef(onError);
   useEffect(() => {
     storeAssetsRef.current = storeAssets;
     storeCashRef.current = storeCash;
     storeMonthlyContributionRef.current = storeMonthlyContribution;
+    storeProjectionIntervalRef.current = storeProjectionInterval;
+    storeProjectionEndRef.current = storeProjectionEnd;
     onErrorRef.current = onError;
   });
 
@@ -74,6 +80,8 @@ export function useAccounts(isGuest: boolean, onError?: (msg: string) => void) {
         const guestAccount: Account = {
           id: -1, name: '게스트 포트폴리오', cash,
           monthly_contribution: monthlyContribution,
+          projection_interval_years: storeProjectionIntervalRef.current,
+          projection_end_years: storeProjectionEndRef.current,
           assets: guestAssets, total_asset_value: totalValue,
           total_invested_value: totalInvested, total_pl_amount: totalPl,
           total_pl_rate: totalInvested > 0 ? (totalPl / totalInvested) * 100 : 0,

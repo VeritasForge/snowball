@@ -122,4 +122,35 @@ describe('usePortfolioStore', () => {
     expect(usePortfolioStore.getState().monthlyContribution).toBe(0);
     expect(usePortfolioStore.getState().cash).toBe(1000);
   });
+  test('[Happy] 간격과 끝 시점의 기본값은 10과 30이다', () => {
+    expect(usePortfolioStore.getState().projectionIntervalYears).toBe(10);
+    expect(usePortfolioStore.getState().projectionEndYears).toBe(30);
+  });
+
+  test('[Happy] setProjectionRange는 준 값만 바꾼다', () => {
+    usePortfolioStore.getState().setProjectionRange({ projection_end_years: 12 });
+    expect(usePortfolioStore.getState().projectionEndYears).toBe(12);
+    expect(usePortfolioStore.getState().projectionIntervalYears).toBe(10);
+    usePortfolioStore.getState().setProjectionRange({ projection_interval_years: 2 });
+    expect(usePortfolioStore.getState().projectionIntervalYears).toBe(2);
+    expect(usePortfolioStore.getState().projectionEndYears).toBe(12);
+  });
+
+  test('[Happy] reset은 간격과 끝 시점도 기본값으로 되돌린다', () => {
+    usePortfolioStore.getState().setProjectionRange({ projection_interval_years: 5, projection_end_years: 20 });
+    usePortfolioStore.getState().reset();
+    expect(usePortfolioStore.getState().projectionIntervalYears).toBe(10);
+    expect(usePortfolioStore.getState().projectionEndYears).toBe(30);
+  });
+
+  test('[Boundary] 새 키가 없는 예전 저장 내용을 읽어도 기본값이 채워진다', async () => {
+    localStorage.setItem(
+      'portfolio-storage',
+      '{"state":{"assets":[],"cash":0,"monthlyContribution":5},"version":0}',
+    );
+    await usePortfolioStore.persist.rehydrate();
+    expect(usePortfolioStore.getState().projectionIntervalYears).toBe(10);
+    expect(usePortfolioStore.getState().projectionEndYears).toBe(30);
+    expect(usePortfolioStore.getState().monthlyContribution).toBe(5);
+  });
 });

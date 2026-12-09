@@ -1,6 +1,7 @@
 import React from 'react';
 import { usePortfolioStore, Asset as StoreAsset } from '../store';
-import { Account } from '../../types';
+import { Account, ProjectionRangePatch } from '../../types';
+import { isValidEndYears, isValidInterval } from '../projection';
 import { AssetField, AssetFieldValue } from './usePortfolioData';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1';
@@ -22,6 +23,7 @@ export function useAssetActions({ isGuest, getAuthToken, accounts, setAccounts, 
   const storeRemoveAsset = usePortfolioStore(state => state.removeAsset);
   const storeSetCash = usePortfolioStore(state => state.setCash);
   const storeSetMonthlyContribution = usePortfolioStore(state => state.setMonthlyContribution);
+  const storeSetProjectionRange = usePortfolioStore(state => state.setProjectionRange);
 
   const addAsset = async (accountId: number, asset: Partial<StoreAsset>) => {
     if (isGuest) {
@@ -150,6 +152,27 @@ export function useAssetActions({ isGuest, getAuthToken, accounts, setAccounts, 
     } catch (e) { console.error(e); }
   };
 
+  const updateProjectionRange = async (accountId: number, patch: ProjectionRangePatch): Promise<void> => {
+    // Each key present must be valid; an empty patch or any invalid value is ignored.
+    const hasInterval = 'projection_interval_years' in patch;
+    const hasEnd = 'projection_end_years' in patch;
+    if (!hasInterval && !hasEnd) return;
+    if (hasInterval && !isValidInterval(patch.projection_interval_years)) return;
+    if (hasEnd && !isValidEndYears(patch.projection_end_years)) return;
+    markMutation();
+    setAccounts(prev => prev.map(acc =>
+      acc.id === accountId ? { ...acc, ...patch } : acc
+    ));
+    if (isGuest) { storeSetProjectionRange(patch); return; }
+    try {
+      await fetch(`${API_URL}/accounts/${accountId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getAuthToken()}` },
+        body: JSON.stringify(patch),
+      });
+    } catch (e) { console.error(e); }
+  };
+
   const fetchAssetInfo = async (id: number, code: string) => {
     if (!code) return { success: false, message: '코드를 입력하세요.' };
     try {
@@ -176,5 +199,5 @@ export function useAssetActions({ isGuest, getAuthToken, accounts, setAccounts, 
     }
   };
 
-  return { addAsset, updateAsset, deleteAsset, updateCash, updateMonthlyContribution, fetchAssetInfo };
+  return { addAsset, updateAsset, deleteAsset, updateCash, updateMonthlyContribution, updateProjectionRange, fetchAssetInfo };
 }

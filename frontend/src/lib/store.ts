@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import { DEFAULT_END_YEARS, DEFAULT_INTERVAL_YEARS, ProjectionInterval } from './projection';
+import { ProjectionRangePatch } from '../types';
 
 export interface Asset {
   id?: number; // Optional for guest
@@ -18,11 +20,15 @@ interface PortfolioState {
   assets: Asset[];
   cash: number;
   monthlyContribution: number;
+  projectionIntervalYears: ProjectionInterval;
+  projectionEndYears: number;
   addAsset: (asset: Omit<Asset, 'id'> & { id?: number }) => void;
   updateAsset: (id: number, asset: Partial<Asset>) => void;
   removeAsset: (id: number) => void;
   setCash: (amount: number) => void;
   setMonthlyContribution: (amount: number) => void;
+  /** 준 키만 바꾼다. */
+  setProjectionRange: (patch: ProjectionRangePatch) => void;
   /** 게스트 모의 체결. 백엔드 ExecuteTradeUseCase 와 같은 규칙을 브라우저 저장소에 적용한다. */
   executeTrade: (id: number, actionQuantity: number, price: number) => TradeResult;
   reset: () => void;
@@ -34,6 +40,8 @@ export const usePortfolioStore = create<PortfolioState>()(
       assets: [],
       cash: 0,
       monthlyContribution: 0,
+      projectionIntervalYears: DEFAULT_INTERVAL_YEARS,
+      projectionEndYears: DEFAULT_END_YEARS,
       addAsset: (asset) => set((state) => ({ 
         assets: [...state.assets, { ...asset, id: asset.id || Date.now() }] 
       })),
@@ -45,6 +53,10 @@ export const usePortfolioStore = create<PortfolioState>()(
       })),
       setCash: (amount) => set({ cash: amount }),
       setMonthlyContribution: (amount) => set({ monthlyContribution: amount }),
+      setProjectionRange: (patch) => set((state) => ({
+        projectionIntervalYears: patch.projection_interval_years ?? state.projectionIntervalYears,
+        projectionEndYears: patch.projection_end_years ?? state.projectionEndYears,
+      })),
       executeTrade: (id, actionQuantity, price) => {
         const { assets, cash } = get();
         const asset = assets.find((a) => a.id === id);
@@ -72,7 +84,10 @@ export const usePortfolioStore = create<PortfolioState>()(
         });
         return { success: true };
       },
-      reset: () => set({ assets: [], cash: 0, monthlyContribution: 0 })
+      reset: () => set({
+        assets: [], cash: 0, monthlyContribution: 0,
+        projectionIntervalYears: DEFAULT_INTERVAL_YEARS, projectionEndYears: DEFAULT_END_YEARS,
+      })
     }),
     {
       name: 'portfolio-storage',

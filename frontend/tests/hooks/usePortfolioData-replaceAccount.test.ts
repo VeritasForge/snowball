@@ -10,7 +10,7 @@ const originalFetch = global.fetch;
 
 function makeAccount(id: number, name: string): Account {
   return {
-    id, name, cash: 0, monthly_contribution: 0, assets: [],
+    id, name, cash: 0, monthly_contribution: 0, projection_interval_years: 10, projection_end_years: 30, assets: [],
     total_asset_value: 0, total_invested_value: 0,
     total_pl_amount: 0, total_pl_rate: 0,
   };

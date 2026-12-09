@@ -31,6 +31,8 @@ const mockAccount: Account = {
   assets: [] as Asset[],
   cash: 0,
   monthly_contribution: 0,
+  projection_interval_years: 10,
+  projection_end_years: 30,
   total_asset_value: 0,
   total_invested_value: 0,
   total_pl_amount: 0,

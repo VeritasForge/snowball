@@ -3,7 +3,7 @@ import { renderHook, act } from '@testing-library/react';
 import { useAssetActions } from '../../src/lib/hooks/useAssetActions';
 import { usePortfolioStore } from '../../src/lib/store';
 import { useAuthStore } from '../../src/lib/auth';
-import { Account } from '../../src/types';
+import { Account, ProjectionRangePatch } from '../../src/types';
 
 const originalFetch = global.fetch;
 
@@ -12,6 +12,8 @@ const makeAccount = (overrides: Partial<Account> = {}): Account => ({
   name: '테스트 계좌',
   cash: 100000,
   monthly_contribution: 0,
+  projection_interval_years: 10,
+  projection_end_years: 30,
   assets: [],
   total_asset_value: 100000,
   total_invested_value: 0,
@@ -572,6 +574,81 @@ describe('useAssetActions', () => {
       await result.current.updateCash(1, 100);
     });
     expect(markMutation).not.toHaveBeenCalled();
+  });
+
+  // ---- updateProjectionRange ----
+  test('[Happy] isGuest=false: updateProjectionRange가 상태를 먼저 고치고 PATCH를 한 번 보낸다', async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: true });
+    const { result } = renderActions(false, 'valid-token');
+    await act(async () => {
+      await result.current.updateProjectionRange(1, { projection_interval_years: 2 });
+    });
+    const updater = setAccounts.mock.calls[0][0] as (prev: Account[]) => Account[];
+    const next = updater(accounts);
+    expect(next[0].projection_interval_years).toBe(2);
+    expect(next[0].projection_end_years).toBe(30);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/accounts/1'),
+      expect.objectContaining({
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer valid-token' },
+        body: '{"projection_interval_years":2}',
+      })
+    );
+    expect(markMutation).toHaveBeenCalledTimes(1);
+    expect(markMutation.mock.invocationCallOrder[0]).toBeLessThan(setAccounts.mock.invocationCallOrder[0]);
+  });
+
+  test('[Boundary] updateProjectionRange: 다른 id 계좌는 그대로 두고 두 값을 함께 고칠 수 있다', async () => {
+    global.fetch = vi.fn().mockResolvedValue({ ok: true });
+    const { result } = renderActions(false, 'valid-token');
+    await act(async () => {
+      await result.current.updateProjectionRange(2, { projection_interval_years: 5, projection_end_years: 20 });
+    });
+    const updater = setAccounts.mock.calls[0][0] as (prev: Account[]) => Account[];
+    expect(updater(accounts)[0]).toBe(accounts[0]);
+  });
+
+  test('[Happy] isGuest=true: updateProjectionRange가 저장소에 저장하고 요청을 보내지 않는다', async () => {
+    global.fetch = vi.fn();
+    const { result } = renderActions(true);
+    await act(async () => {
+      await result.current.updateProjectionRange(1, { projection_interval_years: 5, projection_end_years: 20 });
+    });
+    expect(usePortfolioStore.getState().projectionIntervalYears).toBe(5);
+    expect(usePortfolioStore.getState().projectionEndYears).toBe(20);
+    expect(setAccounts).toHaveBeenCalledTimes(1);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    [{ projection_interval_years: 3 }],
+    [{ projection_end_years: 0 }],
+    [{ projection_end_years: 51 }],
+    [{ projection_end_years: 12.5 }],
+    [{ projection_end_years: NaN }],
+    [{ projection_interval_years: 5, projection_end_years: 99 }],
+    [{}],
+  ])('[Boundary] updateProjectionRange: 허용되지 않는 값 %o 는 무시한다', async (patch) => {
+    global.fetch = vi.fn();
+    const { result } = renderActions(false, 'valid-token');
+    await act(async () => {
+      await result.current.updateProjectionRange(1, patch as ProjectionRangePatch);
+    });
+    expect(setAccounts).not.toHaveBeenCalled();
+    expect(markMutation).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(usePortfolioStore.getState().projectionIntervalYears).toBe(10);
+    expect(usePortfolioStore.getState().projectionEndYears).toBe(30);
+  });
+
+  test('[Error] updateProjectionRange: fetch 실패해도 예외가 나오지 않는다', async () => {
+    global.fetch = vi.fn().mockRejectedValue(new Error('Network error'));
+    const { result } = renderActions(false, 'valid-token');
+    await act(async () => {
+      await expect(result.current.updateProjectionRange(1, { projection_end_years: 12 })).resolves.not.toThrow();
+    });
   });
 
   // ---- fetchAssetInfo ----

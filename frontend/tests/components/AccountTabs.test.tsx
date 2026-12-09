@@ -5,8 +5,8 @@ import { AccountTabs } from '../../src/components/AccountTabs';
 import { Account } from '../../src/types';
 
 const mockAccounts: Account[] = [
-  { id: 1, name: '계좌1', cash: 0, monthly_contribution: 0, assets: [], total_asset_value: 0, total_invested_value: 0, total_pl_amount: 0, total_pl_rate: 0 },
-  { id: 2, name: '계좌2', cash: 0, monthly_contribution: 0, assets: [], total_asset_value: 0, total_invested_value: 0, total_pl_amount: 0, total_pl_rate: 0 },
+  { id: 1, name: '계좌1', cash: 0, monthly_contribution: 0, projection_interval_years: 10, projection_end_years: 30, assets: [], total_asset_value: 0, total_invested_value: 0, total_pl_amount: 0, total_pl_rate: 0 },
+  { id: 2, name: '계좌2', cash: 0, monthly_contribution: 0, projection_interval_years: 10, projection_end_years: 30, assets: [], total_asset_value: 0, total_invested_value: 0, total_pl_amount: 0, total_pl_rate: 0 },
 ];
 
 const defaultProps = {
