@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { usePortfolioData } from '../../src/lib/hooks/usePortfolioData';
 import { useAuthStore } from '../../src/lib/auth';
@@ -66,5 +66,27 @@ describe('usePortfolioData - 게스트 저장 데이터 복원', () => {
     expect(account.assets).toHaveLength(0);
     expect(account.projection_interval_years).toBe(10);
     expect(account.projection_end_years).toBe(30);
+  });
+
+  test('[Regression] 로그인 상태에서 다시 읽은 게스트 데이터가 로그아웃 뒤 게스트 계좌에 다시 나타나지 않는다', async () => {
+    // Given: 저장된 게스트 데이터 + 로그인 상태 (서버 계좌 목록은 비어 있음)
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => [] });
+    localStorage.setItem('portfolio-storage', JSON.stringify(STORED));
+    useAuthStore.setState({ isAuthenticated: true, token: 't', refreshToken: 'r', user: { id: '1', email: 'a@b.c' } });
+    const { result } = renderHook(() => usePortfolioData());
+    await waitFor(() => expect(usePortfolioStore.getState().assets).toHaveLength(1));
+
+    // When
+    act(() => { useAuthStore.getState().logout(); });
+
+    // Then
+    await waitFor(() => expect(result.current.accounts[0]?.id).toBe(-1));
+    const account = result.current.accounts[0];
+    expect(account.assets).toHaveLength(0);
+    expect(account.cash).toBe(0);
+    expect(account.projection_interval_years).toBe(10);
+    expect(account.projection_end_years).toBe(30);
+    global.fetch = originalFetch;
   });
 });

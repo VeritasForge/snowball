@@ -1,5 +1,6 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { useAuthStore, refreshAccessToken } from '../../src/lib/auth';
+import { usePortfolioStore } from '../../src/lib/store';
 
 const originalFetch = global.fetch;
 
@@ -40,6 +41,26 @@ describe('useAuthStore', () => {
     expect(state.refreshToken).toBeNull();
     expect(localStorage.getItem('access_token')).toBeNull();
     expect(localStorage.getItem('refresh_token')).toBeNull();
+    expect(localStorage.getItem('portfolio-storage')).toBeNull();
+  });
+
+  test('[Regression] logout이 메모리의 게스트 포트폴리오도 비우고 저장 키를 지운다', () => {
+    // Given: 메모리 저장소에 게스트 데이터가 있다
+    usePortfolioStore.setState({
+      assets: [{ id: 1, name: 'SPY', category: '주식', targetWeight: 60, currentPrice: 100, avgPrice: 90, quantity: 10 }],
+      cash: 5000, monthlyContribution: 300000, projectionIntervalYears: 2, projectionEndYears: 12,
+    });
+
+    // When
+    useAuthStore.getState().logout();
+
+    // Then
+    const state = usePortfolioStore.getState();
+    expect(state.assets).toEqual([]);
+    expect(state.cash).toBe(0);
+    expect(state.monthlyContribution).toBe(0);
+    expect(state.projectionIntervalYears).toBe(10);
+    expect(state.projectionEndYears).toBe(30);
     expect(localStorage.getItem('portfolio-storage')).toBeNull();
   });
 
