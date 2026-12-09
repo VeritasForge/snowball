@@ -284,6 +284,7 @@ RED → GREEN → REFACTOR
 ---
 
 ## 5. Recent Changes
+- Bug Fix: 게스트 데이터(자산·현금·월 적립액·전망 설정)를 페이지를 열 때 브라우저에서 다시 읽도록 수정, 새로고침해도 유지됨 (`usePortfolioData`가 `persist.rehydrate()` 호출)
 - Feature: 전망 표 간격(2·5·10년)과 끝 시점(1~50년)을 계좌별로 저장 (`account.projection_interval_years`·`projection_end_years`, 마이그레이션 0006 — 새 코드를 띄우기 전에 `alembic upgrade head` 필수)
 - Feature: 미래 자산 전망 — 목표 비중의 과거 연 수익률(월말 가격 저장, 대응표로 짧은 과거 보충)로 10/20/30년 뒤 금액을 표·그래프로 표시 (`FutureProjection`, `POST /api/v1/finance/portfolio-return`)
 - DB: 월 적립액(`Account.monthly_contribution`)과 월말 가격 테이블 마이그레이션 추가 (새 코드를 띄우기 전에 `alembic upgrade head` 필수 — README 배포 순서 참고)
